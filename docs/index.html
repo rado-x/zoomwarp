@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>zoomwarp</title>
-<meta name="description" content="One picture, house to planet.">
+<meta name="description" content="House to planet in one strip.">
 <meta property="og:title" content="zoomwarp">
-<meta property="og:description" content="Your front door to the whole Earth, in one picture.">
+<meta property="og:description" content="Your front door to the whole Earth, unrolled.">
 <meta property="og:image" content="https://zoomwarp.zfargo.com/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='46' fill='%23163a5c'/><circle cx='50' cy='50' r='30' fill='%232f6b4f'/><circle cx='50' cy='50' r='12' fill='%23d9c9a3'/></svg>">
@@ -14,45 +14,30 @@
 </head>
 <body>
 <h1>zoomwarp</h1>
-<p class="tag">House to planet in one picture.</p>
 
-<form id="f" autocomplete="off">
-  <div class="field">
-    <label for="qa">Place</label><br>
-    <input id="qa" name="a" placeholder="address or lat,lon" required>
-    <button type="button" id="here" title="Use my location">loc</button>
-    <ul class="sugg" id="sa" hidden></ul>
+<div id="inputs">
+  <div class="place" id="p0">
+    <input class="addr" placeholder="type an address" autocomplete="off">
+    <button type="button" class="loc" title="Use my location">loc</button>
+    <ul class="sugg" hidden></ul>
   </div>
-  <div class="field">
-    <label for="qb">Second place <span class="opt">(optional)</span></label><br>
-    <input id="qb" name="b" placeholder="leave empty for one place">
-    <ul class="sugg" id="sb" hidden></ul>
-  </div>
+</div>
+<button type="button" id="addplace">+ add another place</button>
 
-  <fieldset class="modes" id="modes1">
-    <legend>Shape</legend>
-    <label><input type="radio" name="m1" value="disk" checked> Disk</label>
-    <label><input type="radio" name="m1" value="square"> Square</label>
-    <label><input type="radio" name="m1" value="strip"> Strip</label>
-  </fieldset>
-  <fieldset class="modes" id="modes2" hidden>
-    <legend>Shape</legend>
-    <label><input type="radio" name="m2" value="bipolar" checked> Bridge</label>
-    <label><input type="radio" name="m2" value="dumbbell"> Dumbbell</label>
-  </fieldset>
+<div id="compasswrap" hidden>
+  <canvas id="compass" width="80" height="80"></canvas>
+  <span id="headinglabel"></span>
+</div>
 
-  <details class="more">
-    <summary>options</summary>
-    <div class="grid">
-      Map: <select id="style"><option value="imagery">Satellite</option><option value="street">Street</option><option value="topo">Topo</option></select>
-      Size: <select id="size"><option value="s">S</option><option value="m" selected>M</option><option value="l">L</option></select>
-      <label class="chk"><input type="checkbox" id="sharp"> sharp</label>
-      <label class="chk"><input type="checkbox" id="labels" checked> labels</label>
-    </div>
-  </details>
+<details class="more">
+  <summary>options</summary>
+  Map: <select id="style"><option value="imagery">Satellite</option><option value="street">Street</option><option value="topo">Topo</option></select>
+  Size: <select id="size"><option value="s">S</option><option value="m" selected>M</option><option value="l">L</option></select>
+  <label class="chk"><input type="checkbox" id="sharp"> sharp</label>
+  <label class="chk"><input type="checkbox" id="labels" checked> labels</label>
+</details>
 
-  <br><button id="go" type="submit">Go</button>
-</form>
+<br><button id="go" type="button">Go</button>
 
 <div id="status" hidden>
   <div class="bar"><i id="barfill"></i></div>
@@ -65,7 +50,6 @@
     <button id="dl">Download</button>
     <button id="share">Copy link</button>
   </div>
-  <p class="how" id="how"></p>
 </div>
 
 <footer>

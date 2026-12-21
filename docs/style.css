@@ -1,34 +1,29 @@
 body { margin: 20px; font: 13px/1.4 Verdana, Arial, sans-serif; color: #333; background: #fff; }
-h1 { font-size: 22px; margin: 0 0 4px; }
-.tag { color: #666; margin: 0 0 16px; }
-form { margin: 0; }
-.field { margin-bottom: 8px; }
-label { font-weight: bold; font-size: 12px; }
-.opt { font-weight: normal; color: #888; }
-.row { display: inline; }
-input[type=text] { font: 13px Verdana, Arial, sans-serif; border: 1px solid #999; padding: 3px 4px; width: 340px; }
-select { font: 13px Verdana, Arial, sans-serif; }
-#here { font-size: 14px; padding: 2px 6px; }
+h1 { font-size: 22px; margin: 0 0 12px; }
+#inputs { margin-bottom: 6px; }
+.place { margin-bottom: 6px; position: relative; }
+.addr { font: 13px Verdana, Arial, sans-serif; border: 1px solid #999; padding: 3px 4px; width: 340px; }
+.loc { font-size: 12px; padding: 2px 6px; }
 .sugg { position: absolute; z-index: 5; list-style: none; margin: 0; padding: 0; background: #fff; border: 1px solid #999; max-height: 200px; overflow: auto; }
 .sugg li { padding: 3px 6px; cursor: pointer; font-size: 12px; }
 .sugg li:hover { background: #eee; }
-.modes { border: 0; padding: 0; margin: 0 0 8px; display: inline; }
-.modes legend { font-weight: bold; font-size: 12px; padding: 0; margin: 0; }
-.modes label { font-weight: normal; font-size: 12px; margin-right: 12px; }
+#addplace { font-size: 12px; margin-bottom: 10px; }
+#compasswrap { display: inline-block; margin: 6px 0; vertical-align: middle; }
+#compass { border: 1px solid #999; cursor: grab; }
+#compass:active { cursor: grabbing; }
+#headinglabel { font-size: 12px; vertical-align: middle; margin-left: 4px; }
 .more { margin-bottom: 8px; }
 .more summary { cursor: pointer; color: #888; font-size: 12px; }
-.more .grid { margin-top: 6px; }
-.more label { font-weight: normal; margin-right: 16px; }
-.more .chk { display: inline; }
+.more select { font: 13px Verdana, Arial, sans-serif; }
+.more .chk { display: inline; font-weight: normal; font-size: 12px; margin-left: 12px; }
 #go { font: bold 13px Verdana, Arial, sans-serif; padding: 4px 14px; }
 #status { margin: 8px 0; }
 .bar { height: 4px; background: #ddd; }
 .bar i { display: block; height: 100%; width: 0; background: #666; }
 #msg { color: #888; margin: 4px 0 0; font-size: 12px; }
 #result { margin-top: 12px; }
-.frame { border: 1px solid #999; padding: 2px; }
+.frame { border: 1px solid #999; padding: 2px; display: inline-block; }
 #out { display: block; max-width: 100%; }
 .actions { margin: 6px 0; }
-.how { color: #888; font-size: 12px; }
 footer { margin-top: 20px; color: #888; font-size: 11px; }
 footer a { color: #888; }
