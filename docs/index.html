@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>zoomwarp — from your front door to the whole Earth, in one picture</title>
-<meta name="description" content="Type an address and get one image that zooms smoothly from house-level detail at the center to the entire planet at the edge. Or two addresses, joined by everything between.">
+<title>zoomwarp</title>
+<meta name="description" content="One picture, house to planet.">
 <meta property="og:title" content="zoomwarp">
 <meta property="og:description" content="Your front door to the whole Earth, in one picture.">
 <meta property="og:image" content="https://zoomwarp.zfargo.com/og.jpg">
@@ -13,79 +13,64 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main>
-  <header>
-    <h1>zoomwarp</h1>
-    <p class="tag">One picture, house to planet. The center is your street at rooftop scale; every step outward zooms out, until the rim is the far side of the Earth.</p>
-  </header>
+<h1>zoomwarp</h1>
+<p class="tag">House to planet in one picture.</p>
 
-  <form id="f" autocomplete="off">
-    <div class="field">
-      <label for="qa">Place</label>
-      <div class="row">
-        <input id="qa" name="a" placeholder="an address, a landmark, or lat,lon" required>
-        <button type="button" id="here" title="Use my location" aria-label="Use my location">◎</button>
-      </div>
-      <ul class="sugg" id="sa" hidden></ul>
+<form id="f" autocomplete="off">
+  <div class="field">
+    <label for="qa">Place</label><br>
+    <input id="qa" name="a" placeholder="address or lat,lon" required>
+    <button type="button" id="here" title="Use my location">loc</button>
+    <ul class="sugg" id="sa" hidden></ul>
+  </div>
+  <div class="field">
+    <label for="qb">Second place <span class="opt">(optional)</span></label><br>
+    <input id="qb" name="b" placeholder="leave empty for one place">
+    <ul class="sugg" id="sb" hidden></ul>
+  </div>
+
+  <fieldset class="modes" id="modes1">
+    <legend>Shape</legend>
+    <label><input type="radio" name="m1" value="disk" checked> Disk</label>
+    <label><input type="radio" name="m1" value="square"> Square</label>
+    <label><input type="radio" name="m1" value="strip"> Strip</label>
+  </fieldset>
+  <fieldset class="modes" id="modes2" hidden>
+    <legend>Shape</legend>
+    <label><input type="radio" name="m2" value="bipolar" checked> Bridge</label>
+    <label><input type="radio" name="m2" value="dumbbell"> Dumbbell</label>
+  </fieldset>
+
+  <details class="more">
+    <summary>options</summary>
+    <div class="grid">
+      Map: <select id="style"><option value="imagery">Satellite</option><option value="street">Street</option><option value="topo">Topo</option></select>
+      Size: <select id="size"><option value="s">S</option><option value="m" selected>M</option><option value="l">L</option></select>
+      <label class="chk"><input type="checkbox" id="sharp"> sharp</label>
+      <label class="chk"><input type="checkbox" id="labels" checked> labels</label>
     </div>
-    <div class="field">
-      <label for="qb">Second place <span class="opt">optional — joins the two</span></label>
-      <input id="qb" name="b" placeholder="leave empty for one place">
-      <ul class="sugg" id="sb" hidden></ul>
-    </div>
+  </details>
 
-    <fieldset class="modes" id="modes1">
-      <legend>Shape</legend>
-      <label><input type="radio" name="m1" value="disk" checked> <span>Disk</span></label>
-      <label><input type="radio" name="m1" value="square"> <span>Square</span></label>
-      <label><input type="radio" name="m1" value="strip"> <span>Strip</span></label>
-    </fieldset>
-    <fieldset class="modes" id="modes2" hidden>
-      <legend>Shape</legend>
-      <label><input type="radio" name="m2" value="bipolar" checked> <span>Bridge</span></label>
-      <label><input type="radio" name="m2" value="dumbbell"> <span>Dumbbell</span></label>
-    </fieldset>
+  <br><button id="go" type="submit">Go</button>
+</form>
 
-    <details class="more">
-      <summary>More</summary>
-      <div class="grid">
-        <label>Map <select id="style">
-          <option value="imagery">Satellite</option>
-          <option value="street">Street</option>
-          <option value="topo">Topographic</option>
-        </select></label>
-        <label>Size <select id="size">
-          <option value="s">Small</option>
-          <option value="m" selected>Medium</option>
-          <option value="l">Large</option>
-        </select></label>
-        <label class="chk"><input type="checkbox" id="sharp"> Extra sharp (slower)</label>
-        <label class="chk"><input type="checkbox" id="labels" checked> Distance labels</label>
-      </div>
-    </details>
+<div id="status" hidden>
+  <div class="bar"><i id="barfill"></i></div>
+  <p id="msg"></p>
+</div>
 
-    <button id="go" type="submit">Bend the map</button>
-  </form>
+<div id="result" hidden>
+  <div class="frame"><canvas id="out"></canvas></div>
+  <div class="actions">
+    <button id="dl">Download</button>
+    <button id="share">Copy link</button>
+  </div>
+  <p class="how" id="how"></p>
+</div>
 
-  <section id="status" hidden>
-    <div class="bar"><i id="barfill"></i></div>
-    <p id="msg"></p>
-  </section>
-
-  <section id="result" hidden>
-    <div class="frame"><canvas id="out"></canvas></div>
-    <div class="actions">
-      <button id="dl">Download</button>
-      <button id="share">Copy link</button>
-    </div>
-    <p class="how" id="how"></p>
-  </section>
-
-  <footer>
-    <p>Imagery & maps © <a href="https://www.esri.com/">Esri</a>, Maxar, Earthstar Geographics, and the GIS User Community. Place search © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors via <a href="https://photon.komoot.io/">Photon</a>.
-    Everything is drawn in your own browser — nothing you type is stored.</p>
-  </footer>
-</main>
+<footer>
+<p>Tiles &copy; Esri et al. Search &copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> via <a href="https://photon.komoot.io/">Photon</a>. Runs in your browser &mdash; nothing stored.</p>
+</footer>
 <script src="app.js"></script>
 </body>
 </html>
