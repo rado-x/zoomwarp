@@ -116,38 +116,36 @@ function showCompass(idx) {
 }
 
 function drawCompass() {
-  const c = $("compass"), g = c.getContext("2d"), cx = 40, cy = 40, r = 32;
-  g.clearRect(0, 0, 80, 80);
+  const c = $("compass"), g = c.getContext("2d"), cx = 30, cy = 30, r = 22;
+  g.clearRect(0, 0, 60, 60);
   g.strokeStyle = "#999"; g.lineWidth = 1;
   g.beginPath(); g.arc(cx, cy, r, 0, 2 * Math.PI); g.stroke();
   const dirs = [[0, "N"], [90, "E"], [180, "S"], [270, "W"]];
   for (const [deg, lab] of dirs) {
     const a = (deg - 90) * Math.PI / 180;
-    const tx = cx + (r + 8) * Math.cos(a), ty = cy + (r + 8) * Math.sin(a);
-    g.fillStyle = "#666"; g.font = "10px Verdana"; g.textAlign = "center"; g.textBaseline = "middle";
+    const tx = cx + (r + 6) * Math.cos(a), ty = cy + (r + 6) * Math.sin(a);
+    g.fillStyle = "#666"; g.font = "9px Verdana"; g.textAlign = "center"; g.textBaseline = "middle";
     g.fillText(lab, tx, ty);
   }
-  // goofy wobbly arrow
   g.save(); g.translate(cx, cy); g.rotate(compassAngle * Math.PI / 180);
-  g.fillStyle = "#c00"; g.beginPath(); g.moveTo(0, -r + 6); g.lineTo(-7, 6); g.lineTo(0, -2); g.lineTo(7, 6); g.closePath(); g.fill();
-  g.fillStyle = "#999"; g.beginPath(); g.moveTo(0, r - 6); g.lineTo(-6, -4); g.lineTo(0, 2); g.lineTo(6, -4); g.closePath(); g.fill();
-  // goofy face on the arrow
+  g.fillStyle = "#c00"; g.beginPath(); g.moveTo(0, -r + 4); g.lineTo(-5, 4); g.lineTo(0, -1); g.lineTo(5, 4); g.closePath(); g.fill();
+  g.fillStyle = "#999"; g.beginPath(); g.moveTo(0, r - 4); g.lineTo(-4, -3); g.lineTo(0, 1); g.lineTo(4, -3); g.closePath(); g.fill();
   g.fillStyle = "#fff";
-  g.beginPath(); g.arc(-3, -r + 16, 2, 0, 2 * Math.PI); g.fill();
-  g.beginPath(); g.arc(3, -r + 16, 2, 0, 2 * Math.PI); g.fill();
+  g.beginPath(); g.arc(-2, -r + 12, 1.5, 0, 2 * Math.PI); g.fill();
+  g.beginPath(); g.arc(2, -r + 12, 1.5, 0, 2 * Math.PI); g.fill();
   g.fillStyle = "#000";
-  g.beginPath(); g.arc(-3, -r + 16, 1, 0, 2 * Math.PI); g.fill();
-  g.beginPath(); g.arc(3, -r + 16, 1, 0, 2 * Math.PI); g.fill();
-  g.strokeStyle = "#000"; g.lineWidth = 1.5;
-  g.beginPath(); g.arc(0, -r + 22, 4, 0.1 * Math.PI, 0.9 * Math.PI); g.stroke();
+  g.beginPath(); g.arc(-2, -r + 12, .8, 0, 2 * Math.PI); g.fill();
+  g.beginPath(); g.arc(2, -r + 12, .8, 0, 2 * Math.PI); g.fill();
+  g.strokeStyle = "#000"; g.lineWidth = 1;
+  g.beginPath(); g.arc(0, -r + 16, 3, 0.1 * Math.PI, 0.9 * Math.PI); g.stroke();
   g.restore();
-  $("headinglabel").textContent = Math.round(((compassAngle % 360) + 360) % 360) + "deg";
+  $("headinglabel").textContent = Math.round(((compassAngle % 360) + 360) % 360) + "\u00b0";
   if (compassIdx >= 0 && places[compassIdx]) places[compassIdx].heading = compassAngle;
 }
 
 function compassMouse(e) {
   const c = $("compass"), rect = c.getBoundingClientRect();
-  const dx = e.clientX - rect.left - 40, dy = e.clientY - rect.top - 40;
+  const dx = e.clientX - rect.left - 30, dy = e.clientY - rect.top - 30;
   return Math.atan2(dy, dx) * 180 / Math.PI + 90;
 }
 
@@ -252,11 +250,10 @@ async function go() {
     const names = resolved.map(p => p.label);
     last = { base, overlay: res.overlay, names, slug: names.join("-").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "map" };
     showFinal();
-    $("result").hidden = false; $("status").hidden = true;
+    $("dl").hidden = false; $("share").hidden = false; $("status").hidden = true;
     const url = shareURL(resolved);
     history.replaceState(null, "", url);
     console.log(`zoomwarp strip ${base.width}x${base.height} in ${((performance.now() - t0) / 1000).toFixed(1)}s`);
-    $("result").scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (e) {
     setStatus(0, "⚠ " + e.message); $("barfill").style.width = "0";
   } finally { btn.disabled = false; }

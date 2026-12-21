@@ -13,48 +13,38 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<h1>zoomwarp</h1>
-
+<div id="sidebar">
+<b>zoomwarp</b><br><br>
 <div id="inputs">
   <div class="place" id="p0">
-    <input class="addr" placeholder="type an address" autocomplete="off">
-    <button type="button" class="loc" title="Use my location">loc</button>
+    <input class="addr" placeholder="address" autocomplete="off">
+    <button type="button" class="loc" title="My location">loc</button>
     <ul class="sugg" hidden></ul>
   </div>
 </div>
-<button type="button" id="addplace">+ add another place</button>
-
+<a href="#" id="addplace">+ place</a>
 <div id="compasswrap" hidden>
-  <canvas id="compass" width="80" height="80"></canvas>
+  <canvas id="compass" width="60" height="60"></canvas>
   <span id="headinglabel"></span>
 </div>
-
-<details class="more">
-  <summary>options</summary>
-  Map: <select id="style"><option value="imagery">Satellite</option><option value="street">Street</option><option value="topo">Topo</option></select>
-  Size: <select id="size"><option value="s">S</option><option value="m" selected>M</option><option value="l">L</option></select>
-  <label class="chk"><input type="checkbox" id="sharp"> sharp</label>
-  <label class="chk"><input type="checkbox" id="labels" checked> labels</label>
-</details>
-
-<br><button id="go" type="button">Go</button>
-
+<br>
+<select id="style"><option value="imagery">Satellite</option><option value="street">Street</option><option value="topo">Topo</option></select>
+<select id="size"><option value="s">S</option><option value="m" selected>M</option><option value="l">L</option></select>
+<br><label><input type="checkbox" id="sharp"> sharp</label>
+<label><input type="checkbox" id="labels" checked> labels</label>
+<br><br>
+<button id="go" type="button">Go</button>
 <div id="status" hidden>
   <div class="bar"><i id="barfill"></i></div>
   <p id="msg"></p>
 </div>
-
-<div id="result" hidden>
-  <div class="frame"><canvas id="out"></canvas></div>
-  <div class="actions">
-    <button id="dl">Download</button>
-    <button id="share">Copy link</button>
-  </div>
+<br>
+<button id="dl" hidden>Download</button>
+<button id="share" hidden>Copy link</button>
+<br><br>
+<span style="font-size:10px;color:#999">Tiles &copy; Esri et al. Search &copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> via <a href="https://photon.komoot.io/">Photon</a></span>
 </div>
-
-<footer>
-<p>Tiles &copy; Esri et al. Search &copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> via <a href="https://photon.komoot.io/">Photon</a>. Runs in your browser &mdash; nothing stored.</p>
-</footer>
+<div id="main"><canvas id="out"></canvas></div>
 <script src="app.js"></script>
 </body>
 </html>

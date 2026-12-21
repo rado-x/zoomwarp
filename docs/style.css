@@ -1,29 +1,22 @@
-body { margin: 20px; font: 13px/1.4 Verdana, Arial, sans-serif; color: #333; background: #fff; }
-h1 { font-size: 22px; margin: 0 0 12px; }
-#inputs { margin-bottom: 6px; }
-.place { margin-bottom: 6px; position: relative; }
-.addr { font: 13px Verdana, Arial, sans-serif; border: 1px solid #999; padding: 3px 4px; width: 340px; }
-.loc { font-size: 12px; padding: 2px 6px; }
-.sugg { position: absolute; z-index: 5; list-style: none; margin: 0; padding: 0; background: #fff; border: 1px solid #999; max-height: 200px; overflow: auto; }
-.sugg li { padding: 3px 6px; cursor: pointer; font-size: 12px; }
+body { margin: 0; font: 12px Verdana, sans-serif; color: #000; background: #fff; overflow: hidden; }
+#sidebar { position: fixed; left: 0; top: 0; bottom: 0; width: 180px; padding: 10px; border-right: 1px solid #ccc; overflow-y: auto; }
+#main { position: fixed; left: 181px; top: 0; right: 0; bottom: 0; overflow: auto; background: #fff; text-align: center; }
+.place { position: relative; margin-bottom: 4px; }
+.addr { font: 12px Verdana, sans-serif; border: 1px solid #999; padding: 2px; width: 140px; }
+.loc { font-size: 11px; padding: 1px 4px; }
+.sugg { position: absolute; z-index: 5; list-style: none; margin: 0; padding: 0; background: #fff; border: 1px solid #999; max-height: 160px; overflow: auto; width: 148px; }
+.sugg li { padding: 2px 4px; cursor: pointer; font-size: 11px; }
 .sugg li:hover { background: #eee; }
-#addplace { font-size: 12px; margin-bottom: 10px; }
-#compasswrap { display: inline-block; margin: 6px 0; vertical-align: middle; }
-#compass { border: 1px solid #999; cursor: grab; }
+#addplace { font-size: 11px; }
+#compasswrap { margin: 4px 0; }
+#compass { cursor: grab; }
 #compass:active { cursor: grabbing; }
-#headinglabel { font-size: 12px; vertical-align: middle; margin-left: 4px; }
-.more { margin-bottom: 8px; }
-.more summary { cursor: pointer; color: #888; font-size: 12px; }
-.more select { font: 13px Verdana, Arial, sans-serif; }
-.more .chk { display: inline; font-weight: normal; font-size: 12px; margin-left: 12px; }
-#go { font: bold 13px Verdana, Arial, sans-serif; padding: 4px 14px; }
-#status { margin: 8px 0; }
-.bar { height: 4px; background: #ddd; }
+#headinglabel { font-size: 11px; }
+select { font: 12px Verdana, sans-serif; }
+#go { font: bold 12px Verdana, sans-serif; padding: 2px 10px; }
+#status { margin: 4px 0; }
+.bar { height: 3px; background: #ddd; }
 .bar i { display: block; height: 100%; width: 0; background: #666; }
-#msg { color: #888; margin: 4px 0 0; font-size: 12px; }
-#result { margin-top: 12px; }
-.frame { border: 1px solid #999; padding: 2px; display: inline-block; }
-#out { display: block; max-width: 100%; }
-.actions { margin: 6px 0; }
-footer { margin-top: 20px; color: #888; font-size: 11px; }
-footer a { color: #888; }
+#msg { color: #888; font-size: 11px; margin: 2px 0 0; }
+#out { max-width: 100%; max-height: 100%; }
+a { color: #00c; }
