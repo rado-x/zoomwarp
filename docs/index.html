@@ -4,39 +4,56 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>zoomwarp</title>
-<meta name="description" content="House to planet in one strip.">
-<meta property="og:title" content="zoomwarp">
-<meta property="og:description" content="Your front door to the whole Earth, unrolled.">
-<meta property="og:image" content="https://zoomwarp.zfargo.com/og.jpg">
-<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='46' fill='%23163a5c'/><circle cx='50' cy='50' r='30' fill='%232f6b4f'/><circle cx='50' cy='50' r='12' fill='%23d9c9a3'/></svg>">
-<link rel="stylesheet" href="style.css">
+<style>
+body{margin:0;font:12px Verdana,sans-serif;color:#000;background:#fff}
+td{vertical-align:top;padding:4px}
+input,select,button{font:12px Verdana,sans-serif}
+.addr{width:200px}
+.sugg{position:absolute;z-index:5;list-style:none;margin:0;padding:0;background:#fff;border:1px solid #999;max-height:160px;overflow:auto}
+.sugg li{padding:2px 4px;cursor:pointer;font-size:11px}
+.sugg li:hover{background:#eee}
+#compasswrap{position:absolute;left:4px;bottom:4px;z-index:2}
+#compass{cursor:grab}
+#compass:active{cursor:grabbing}
+#headinglabel{font-size:11px;background:#fff;padding:1px 3px}
+#out{display:block}
+#main{position:relative;display:inline-block;cursor:pointer}
+#msg{color:#888}
+a{color:#00c}
+</style>
 </head>
 <body>
-<div id="sidebar">
-<b>zoomwarp</b><br>
+<table><tr>
+<td>
+<b>zoomwarp</b><br><br>
 <div id="inputs">
-  <div class="place" id="p0">
-    <input class="addr" placeholder="address" autocomplete="off">
-    <button type="button" class="loc">loc</button>
-    <ul class="sugg" hidden></ul>
-  </div>
+<div class="place" id="p0" style="position:relative">
+<input class="addr" placeholder="address" autocomplete="off">
+<button type="button" class="loc">loc</button>
+<ul class="sugg" hidden></ul>
 </div>
-<a href="#" id="addplace">+ place</a>
-<div id="compasswrap" hidden>
-  <canvas id="compass" width="60" height="60"></canvas>
-  <span id="headinglabel"></span>
 </div>
+<a href="#" id="addplace">+ place</a><br><br>
 <select id="style"><option value="imagery">Satellite</option><option value="street">Street</option><option value="topo">Topo</option></select>
 <select id="size"><option value="s">S</option><option value="m" selected>M</option><option value="l">L</option></select>
-<label><input type="checkbox" id="sharp"> sharp</label>
-<br><button id="go" type="button">Go</button>
-<span id="msg"></span>
+<label><input type="checkbox" id="sharp"> sharp</label><br>
+<button id="go">Go</button>
+<span id="msg"></span><br>
 <button id="dl" hidden>Download</button>
-<button id="share" hidden>Link</button>
-<br><span class="tiny">Tiles &copy; Esri et al. Search &copy; <a href="https://www.openstreetmap.org/copyright">OSM</a></span>
+<button id="share" hidden>Link</button><br><br>
+<span style="font-size:9px;color:#999">Tiles &copy; Esri et al. Search &copy; <a href="https://www.openstreetmap.org/copyright">OSM</a></span>
+</td>
+<td id="imgcell">
+<div id="main">
+<canvas id="out"></canvas>
+<div id="compasswrap" hidden>
+<canvas id="compass" width="60" height="60"></canvas>
+<span id="headinglabel"></span>
 </div>
-<div id="main"><canvas id="out"></canvas></div>
+</div>
+</td>
+</tr></table>
 <script src="app.js"></script>
 </body>
 </html>
