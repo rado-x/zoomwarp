@@ -80,9 +80,10 @@ class LogRadial {
 }
 
 class Strip {
-  // conformal log-polar unwrap: an oblique Mercator with the center as the pole
-  constructor(width, dMin, dMax, headingDeg) {
-    this.W = width; this.heading = headingDeg * D2R; this.k = width / (2 * Math.PI);
+  constructor(width, dMin, dMax, headingDeg, wedgeAngle) {
+    this.W = width; this.heading = headingDeg * D2R;
+    this.wedgeAngle = wedgeAngle || (2 * Math.PI);
+    this.k = width / this.wedgeAngle;
     this.cMin = dMin / RE; this.cMax = dMax / RE;
     this.H = Math.round(this.k * Math.log(Math.tan(this.cMax / 2) / Math.tan(this.cMin / 2)));
     this.t0 = Math.tan(this.cMin / 2);
@@ -90,7 +91,7 @@ class Strip {
   yOfD(d) { return this.H - this.k * Math.log(Math.tan(d / RE / 2) / this.t0); }
   map(X, Y, o) {
     const c = 2 * Math.atan(this.t0 * Math.exp((this.H - Y) / this.k));
-    o[0] = c; o[1] = (X / this.W - 0.5) * 2 * Math.PI + this.heading; o[2] = RE * Math.sin(c) / this.k; o[3] = true;
+    o[0] = c; o[1] = (X / this.W - 0.5) * this.wedgeAngle + this.heading; o[2] = RE * Math.sin(c) / this.k; o[3] = true;
   }
   overlay() {
     const lines = [];
@@ -304,8 +305,19 @@ async function runJob(job, store, onProgress) {
     return { images: [await render(lay, A[0], A[1], opts, store, onProgress)], overlay: lay.overlay() };
   }
   if (job.mode === "strip") {
-    const lay = new Strip(job.size, job.stripMin || 120, 19.5e6, job.heading || 0);
+    const lay = new Strip(job.size, job.stripMin || 120, 19.5e6, job.heading || 0, job.wedgeAngle);
     return { images: [await render(lay, A[0], A[1], opts, store, onProgress)], overlay: lay.overlay() };
+  }
+  if (job.mode === "multi") {
+    const images = [];
+    for (let i = 0; i < job.places.length; i++) {
+      const p = job.places[i];
+      const wa = p.wedgeAngle || (2 * Math.PI);
+      const lay = new Strip(p.width || 800, p.stripMin || 120, 19.5e6, p.heading || 0, wa);
+      images.push(await render(lay, p.lat, p.lon, opts, store,
+        (ph, d, t) => onProgress && onProgress(ph + ` (${i+1}/${job.places.length})`, d, t)));
+    }
+    return { images, overlay: { kind: "multi" } };
   }
   const B = job.b;
   const standoff = job.standoff || 46, dMin = job.dMin || 9;

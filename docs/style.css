@@ -1,20 +1,25 @@
-body { margin: 0; font: 12px Verdana, sans-serif; color: #000; background: #fff; overflow: hidden; }
-#sidebar { position: fixed; left: 0; top: 0; bottom: 0; width: 160px; padding: 8px; border-right: 1px solid #ccc; overflow-y: auto; }
-#main { position: fixed; left: 161px; top: 0; right: 0; bottom: 0; overflow: auto; background: #fff; text-align: center; cursor: pointer; }
-.place { position: relative; margin: 2px 0; }
-.addr { font: 12px Verdana, sans-serif; border: 1px solid #999; padding: 2px; width: 120px; }
-.loc { font-size: 11px; padding: 1px 4px; }
-.sugg { position: absolute; z-index: 5; list-style: none; margin: 0; padding: 0; background: #fff; border: 1px solid #999; max-height: 160px; overflow: auto; width: 128px; }
+body { margin: 0; font: 12px Verdana, sans-serif; color: #000; background: #fff; display: flex; height: 100vh; overflow: hidden; }
+#sidebar { width: 200px; padding: 8px; border-right: 1px solid #ccc; overflow-y: auto; flex-shrink: 0; }
+#main { flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative; cursor: pointer; }
+.place { position: relative; margin: 2px 0; display: flex; align-items: center; gap: 2px; }
+.addr { font: 12px Verdana, sans-serif; border: 1px solid #999; padding: 2px; width: 140px; }
+.loc { font-size: 10px; padding: 1px 4px; white-space: nowrap; }
+.del { font-size: 10px; padding: 1px 4px; color: #c00; cursor: pointer; border: none; background: none; }
+.sugg { position: absolute; z-index: 5; list-style: none; margin: 0; padding: 0; background: #fff; border: 1px solid #999; max-height: 160px; overflow: auto; width: 148px; left: 0; top: 100%; }
 .sugg li { padding: 2px 4px; cursor: pointer; font-size: 11px; }
 .sugg li:hover { background: #eee; }
-#addplace { font-size: 11px; }
-#compasswrap { margin: 2px 0; }
+#addplace { font-size: 11px; margin: 2px 0; }
+#compasswrap { position: absolute; left: 4px; bottom: 4px; z-index: 2; }
 #compass { cursor: grab; }
 #compass:active { cursor: grabbing; }
-#headinglabel { font-size: 11px; }
+#headinglabel { font-size: 11px; background: #fff; padding: 1px 3px; }
 select { font: 11px Verdana, sans-serif; }
-#go { font: bold 12px Verdana, sans-serif; padding: 2px 8px; }
 #msg { color: #888; font-size: 11px; }
-#out { max-width: 100%; max-height: 100%; }
+#out { display: block; }
 .tiny { font-size: 9px; color: #999; }
 a { color: #00c; }
+@media (max-width: 600px) {
+  body { flex-direction: column; }
+  #sidebar { width: 100%; height: auto; max-height: 35vh; border-right: none; border-bottom: 1px solid #ccc; }
+  #main { flex: 1; min-height: 0; }
+}
