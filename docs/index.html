@@ -14,11 +14,11 @@
 </head>
 <body>
 <div id="sidebar">
-<b>zoomwarp</b><br><br>
+<b>zoomwarp</b><br>
 <div id="inputs">
   <div class="place" id="p0">
     <input class="addr" placeholder="address" autocomplete="off">
-    <button type="button" class="loc" title="My location">loc</button>
+    <button type="button" class="loc">loc</button>
     <ul class="sugg" hidden></ul>
   </div>
 </div>
@@ -27,22 +27,14 @@
   <canvas id="compass" width="60" height="60"></canvas>
   <span id="headinglabel"></span>
 </div>
-<br>
 <select id="style"><option value="imagery">Satellite</option><option value="street">Street</option><option value="topo">Topo</option></select>
 <select id="size"><option value="s">S</option><option value="m" selected>M</option><option value="l">L</option></select>
-<br><label><input type="checkbox" id="sharp"> sharp</label>
-<label><input type="checkbox" id="labels" checked> labels</label>
-<br><br>
-<button id="go" type="button">Go</button>
-<div id="status" hidden>
-  <div class="bar"><i id="barfill"></i></div>
-  <p id="msg"></p>
-</div>
-<br>
+<label><input type="checkbox" id="sharp"> sharp</label>
+<br><button id="go" type="button">Go</button>
+<span id="msg"></span>
 <button id="dl" hidden>Download</button>
-<button id="share" hidden>Copy link</button>
-<br><br>
-<span style="font-size:10px;color:#999">Tiles &copy; Esri et al. Search &copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> via <a href="https://photon.komoot.io/">Photon</a></span>
+<button id="share" hidden>Link</button>
+<br><span class="tiny">Tiles &copy; Esri et al. Search &copy; <a href="https://www.openstreetmap.org/copyright">OSM</a></span>
 </div>
 <div id="main"><canvas id="out"></canvas></div>
 <script src="app.js"></script>
