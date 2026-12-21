@@ -1,0 +1,4 @@
+# original python lives here but stays off the public repo (its defaults are private places)
+python/
+__pycache__/
+*.log
