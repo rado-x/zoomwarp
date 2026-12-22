@@ -577,13 +577,17 @@ async function runPair(job, opts, store, onProgress) {
   // row, a little in from the end. Short way: poles on the far side of each house (house
   // lies on the short great circle). Long way: poles on the near side, so each house lies
   // on the long great circle, which is the row half a turn away; roll it to the middle.
-  const long = job.route === "long", turn = long ? 0 : 180;
-  const pA = offset(A[0], A[1], thab + turn, HOUSE_STANDOFF);
-  const pB = offset(B[0], B[1], thba + turn, HOUSE_STANDOFF);
+  // Every row of the bridge is a circular arc from A to B (row 0 = the short great circle,
+  // half a turn = the long one), and the whole Earth is in every view. "turn" picks the arc
+  // down the middle: roll the rows by it, and swing each pole round its house by the same
+  // angle (opposite senses at the two ends; tools/flowtest.js checks both houses land mid-row) so both houses sit on that middle arc.
+  const t = (job.turn != null ? job.turn : (job.route === "long" ? 180 : 0));
+  const pA = offset(A[0], A[1], thab + 180 + t, HOUSE_STANDOFF);
+  const pB = offset(B[0], B[1], thba + 180 - t, HOUSE_STANDOFF);
   const base = new Bipolar(pA, pB, job.size, HOUSE_CUT, HOUSE_CUT);
-  const lay = new Warped(base, long ? base.H / 2 : 0);
+  const lay = new Warped(base, ((t / 360) % 1 + 1) % 1 * base.H);
   const img = await render(lay, pA[0], pA[1], opts, store, onProgress);
-  return { images: [img], rot: vertical ? 90 : 0, kind: "pair", squeeze: lay.xmap ? lay.xmap.G : 1 };
+  return { images: [img], rot: vertical ? 90 : 0, kind: "pair", turn: t, squeeze: lay.xmap ? lay.xmap.G : 1 };
 }
 
 async function runFlow(job, opts, store, onProgress) {

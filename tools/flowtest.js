@@ -29,4 +29,18 @@ let valid = 0; for (const v of f3.Va) valid += v; console.log("valid frac", (val
 const f5 = new W.Flow([SEL, SEA, SLC, NYC, { lat: 51.5, lon: -0.12 }], 600, 1, [9, 9, 9, 9, 9]).build();
 const c5 = {}; for (const d of f5.dest) c5[d] = (c5[d] || 0) + 1;
 ok(Object.keys(c5).length === 4, `N=5 four arms ${JSON.stringify(c5)} ${f5.W}x${f5.H}`);
+// two places, any turn: both houses must sit on the middle row (same pole placement as runPair)
+{
+  const R2D = 180 / Math.PI, A = [47.677635, -121.999355], Bh = [38.897639, -77.036552];
+  const thab = W.inverse(...A, ...Bh)[1] * R2D, thba = W.inverse(...Bh, ...A)[1] * R2D;
+  let worst = 0;
+  for (let t = 0; t < 360; t += 15) {
+    const pA = W.offset(A[0], A[1], thab + 180 + t, 46), pB = W.offset(Bh[0], Bh[1], thba + 180 - t, 46);
+    const b = new W.Bipolar(pA, pB, 500, 9, 9), ys = t / 360 * b.H;
+    for (const p of [A, Bh]) { const y = b.xyOfPoint(...p)[1]; worst = Math.max(worst, Math.abs(((y - ys) % b.H + b.H) % b.H - b.H / 2)); }
+  }
+  ok(worst < 1, `pair: houses on the middle row at every turn (worst ${worst.toFixed(2)} px)`);
+  const src = require("fs").readFileSync(__dirname + "/../docs/warp.js", "utf8");
+  ok(/thab \+ 180 \+ t/.test(src) && /thba \+ 180 - t/.test(src), "runPair uses the tested pole placement");
+}
 process.exit(fails ? 1 : 0);

@@ -2,7 +2,7 @@
 // zoomwarp page: places -> worker render (once per place set) -> instant wrap/rotate display.
 
 const $ = (id) => document.getElementById(id);
-const worker = new Worker("warp.js?v=14");
+const worker = new Worker("warp.js?v=17");
 let jobId = 0;
 const jobs = new Map(); // id -> {resolve, reject, onProgress}
 worker.onmessage = (ev) => {
@@ -143,24 +143,27 @@ $("here").addEventListener("click", () => {
 const val = (name) => document.querySelector(`input[name=${name}]:checked`).value;
 for (const name of ["style", "size"]) document.querySelectorAll(`input[name=${name}]`).forEach(i => i.addEventListener("change", changed));
 $("sharp").addEventListener("change", changed);
-document.querySelectorAll("input[name=route]").forEach(i => i.addEventListener("change", renderNow));
+document.querySelectorAll("input[name=route]").forEach(i => i.addEventListener("change", () => { heading = val("route") === "long" ? 180 : 0; drawCompass(); renderNow(); }));
+// keep the Short/Long presets in step with the dial
+function syncRoute() { const t = Math.round(heading) % 360; document.querySelectorAll("input[name=route]").forEach(i => { i.checked = (i.value === "short" && t === 0) || (i.value === "long" && t === 180); }); }
 
 const SIZES = { 1: { s: 500, m: 800, l: 1200 }, 2: { s: 500, m: 800, l: 1200 }, n: { s: 500, m: 800, l: 1200 } };
 
 // ------------------------------------------------------------ render once, display many
 let shown = null;   // {canvas (native), kind, rot, places}
-let heading = 0;    // single place: compass bearing in the middle column
+let heading = 0;    // one place: compass bearing in the middle column; two places: the turn (0 = short way, 180 = long way)
+let lastN = 0;
 let timer = null, busy = false;
 
 function say(s) { $("msg").textContent = s; }
 function changed() { clearTimeout(timer); timer = setTimeout(renderNow, 120); }
 
 let token = 0;
-function jobFor(ps, route) {
+function jobFor(ps, turn) {
   const size = SIZES[ps.length > 2 ? "n" : ps.length][val("size")];
   const job = { style: val("style"), size, ss: $("sharp").checked ? 2 : 1, places: ps.map(p => ({ lat: p.lat, lon: p.lon, label: p.label })) };
   if (ps.length === 1) Object.assign(job, { mode: "strip", a: [ps[0].lat, ps[0].lon], stripMin: 30, heading: 0 });
-  else if (ps.length === 2) Object.assign(job, { mode: "pair", route });
+  else if (ps.length === 2) Object.assign(job, { mode: "pair", turn: ((Math.round(turn) % 360) + 360) % 360 });
   else job.mode = "flow";
   return job;
 }
@@ -168,7 +171,7 @@ function show(res, n) {
   const im = res.images[0], c = document.createElement("canvas");
   c.width = im.W; c.height = im.H;
   c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(im.data.buffer ? im.data.buffer.slice(0) : im.data), im.W, im.H), 0, 0);
-  shown = { canvas: c, kind: n === 1 ? "single" : res.kind, rot: res.rot || 0, n };
+  shown = { canvas: c, kind: n === 1 ? "single" : res.kind, rot: res.rot || 0, n, turn: res.turn || 0 };
   say("");
   $("dl").disabled = $("share").disabled = false;
   draw();
@@ -177,7 +180,9 @@ async function renderNow() {
   const ps = chosen(), my = ++token;
   history.replaceState(null, "", shareURL());
   if (!ps.length) { shown = null; draw(); say(""); return; }
-  const route = val("route"), job = jobFor(ps, route);
+  if ((ps.length <= 2 || lastN <= 2) && ps.length !== lastN) { heading = 0; syncRoute(); }
+  lastN = ps.length;
+  const job = jobFor(ps, heading);
   const hit = cache.get(keyOf(job));
   if (hit) { show(hit, ps.length); }
   else {
@@ -197,7 +202,7 @@ async function renderNow() {
   }
   // two places: quietly draw the other route too, so the toggle is instant
   if (ps.length === 2) {
-    const other = jobFor(ps, route === "long" ? "short" : "long");
+    const other = jobFor(ps, heading + 180);
     if (!cache.has(keyOf(other))) runInWorker(other).then(r => remember(other, r)).catch(() => {});
   }
 }
@@ -205,11 +210,13 @@ async function renderNow() {
 // wrap-translate + rotate the native picture onto the visible canvas. No resampling, so instant.
 function draw() {
   const out = $("out"), g = out.getContext("2d");
-  $("compass").hidden = !(shown && shown.kind === "single");
+  $("compass").hidden = !(shown && (shown.kind === "single" || shown.kind === "pair"));
   if (!shown) { out.width = out.height = 0; return; }
   const src = shown.canvas, W = src.width, H = src.height;
   let dx = 0, dy = 0;
   if (shown.kind === "single") dx = Math.round(((heading / 360) % 1 + 1) % 1 * W);
+  // two places while dragging: roll the rows (preview); the release re-renders with the houses re-centred
+  if (shown.kind === "pair") dy = Math.round(((((heading - shown.turn) / 360) % 1) + 1) % 1 * H) % H;
   const rot = shown.rot, side = rot === 90 || rot === 270;
   const ow = side ? H : W, oh = side ? W : H;
   if (out.width !== ow || out.height !== oh) { out.width = ow; out.height = oh; fit(); }
@@ -291,7 +298,7 @@ function drawCompass() {
   };
   c.addEventListener("pointerdown", (e) => { drag = true; c.setPointerCapture(e.pointerId); set(e); });
   c.addEventListener("pointermove", (e) => { if (drag) set(e); });
-  c.addEventListener("pointerup", () => { drag = false; history.replaceState(null, "", shareURL()); });
+  c.addEventListener("pointerup", () => { drag = false; syncRoute(); history.replaceState(null, "", shareURL()); if (shown && shown.kind === "pair") renderNow(); });
   c.style.touchAction = "none";
 })();
 
@@ -302,7 +309,6 @@ function shareURL() {
   if (val("style") !== "imagery") p.set("map", val("style"));
   if (val("size") !== "m") p.set("size", val("size"));
   if (heading) p.set("heading", Math.round(heading));
-  if (val("route") === "long") p.set("route", "long");
   const q = p.toString();
   return location.pathname + (q ? "?" + q : "");
 }
@@ -312,7 +318,9 @@ function shareURL() {
   if (u.get("map")) pick("style", u.get("map"));
   if (u.get("size")) pick("size", u.get("size"));
   if (u.get("route")) pick("route", u.get("route"));
-  heading = +u.get("heading") || 0;
+  heading = +u.get("heading") || (u.get("route") === "long" ? 180 : 0);
+  lastN = u.getAll("p").length;
+  syncRoute();
   const ps = u.getAll("p").map(s => { const [lat, lon, ...rest] = s.split(","); return { lat: +lat, lon: +lon, label: rest.join(",") || `${lat}, ${lon}` }; })
     .filter(p => isFinite(p.lat) && isFinite(p.lon)).slice(0, MAX);
   if (!ps.length) { addRow(); return; }
