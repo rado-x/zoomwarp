@@ -2,19 +2,23 @@
 // zoomwarp page: places -> worker render (once per place set) -> instant wrap/rotate display.
 
 const $ = (id) => document.getElementById(id);
-const worker = new Worker("warp.js?v=9");
-let jobId = 0, pending = null;
+const worker = new Worker("warp.js?v=14");
+let jobId = 0;
+const jobs = new Map(); // id -> {resolve, reject, onProgress}
 worker.onmessage = (ev) => {
-  const m = ev.data;
-  if (!pending || m.id !== pending.id) return;
-  if (m.progress) return pending.onProgress(m.progress);
-  const p = pending; pending = null;
-  m.error ? p.reject(new Error(m.error)) : p.resolve(m.result);
+  const m = ev.data, j = jobs.get(m.id);
+  if (!j) return;
+  if (m.progress) return j.onProgress && j.onProgress(m.progress);
+  jobs.delete(m.id);
+  m.error ? j.reject(new Error(m.error)) : j.resolve(m.result);
 };
 function runInWorker(job, onProgress) {
-  if (pending) pending.reject(new Error("superseded"));
-  return new Promise((resolve, reject) => { pending = { id: ++jobId, resolve, reject, onProgress }; worker.postMessage({ id: jobId, job }); });
+  return new Promise((resolve, reject) => { const id = ++jobId; jobs.set(id, { resolve, reject, onProgress }); worker.postMessage({ id, job }); });
 }
+// finished pictures by job, so flipping back and forth (route) is instant
+const cache = new Map();
+const keyOf = (job) => JSON.stringify(job);
+function remember(job, res) { cache.set(keyOf(job), res); while (cache.size > 6) cache.delete(cache.keys().next().value); }
 
 // ------------------------------------------------------------ geocoding (no keys)
 const LATLON = /^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/;
@@ -139,7 +143,7 @@ $("here").addEventListener("click", () => {
 const val = (name) => document.querySelector(`input[name=${name}]:checked`).value;
 for (const name of ["style", "size"]) document.querySelectorAll(`input[name=${name}]`).forEach(i => i.addEventListener("change", changed));
 $("sharp").addEventListener("change", changed);
-document.querySelectorAll("input[name=route]").forEach(i => i.addEventListener("change", draw));
+document.querySelectorAll("input[name=route]").forEach(i => i.addEventListener("change", renderNow));
 
 const SIZES = { 1: { s: 500, m: 800, l: 1200 }, 2: { s: 500, m: 800, l: 1200 }, n: { s: 500, m: 800, l: 1200 } };
 
@@ -151,28 +155,50 @@ let timer = null, busy = false;
 function say(s) { $("msg").textContent = s; }
 function changed() { clearTimeout(timer); timer = setTimeout(renderNow, 120); }
 
+let token = 0;
+function jobFor(ps, route) {
+  const size = SIZES[ps.length > 2 ? "n" : ps.length][val("size")];
+  const job = { style: val("style"), size, ss: $("sharp").checked ? 2 : 1, places: ps.map(p => ({ lat: p.lat, lon: p.lon, label: p.label })) };
+  if (ps.length === 1) Object.assign(job, { mode: "strip", a: [ps[0].lat, ps[0].lon], stripMin: 30, heading: 0 });
+  else if (ps.length === 2) Object.assign(job, { mode: "pair", route });
+  else job.mode = "flow";
+  return job;
+}
+function show(res, n) {
+  const im = res.images[0], c = document.createElement("canvas");
+  c.width = im.W; c.height = im.H;
+  c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(im.data.buffer ? im.data.buffer.slice(0) : im.data), im.W, im.H), 0, 0);
+  shown = { canvas: c, kind: n === 1 ? "single" : res.kind, rot: res.rot || 0, n };
+  say("");
+  $("dl").disabled = $("share").disabled = false;
+  draw();
+}
 async function renderNow() {
-  const ps = chosen();
+  const ps = chosen(), my = ++token;
   history.replaceState(null, "", shareURL());
   if (!ps.length) { shown = null; draw(); say(""); return; }
-  const size = SIZES[ps.length > 2 ? "n" : ps.length][val("size")];
-  const job = { style: val("style"), size, ss: $("sharp").checked ? 2 : 1, places: ps };
-  if (ps.length === 1) Object.assign(job, { mode: "strip", a: [ps[0].lat, ps[0].lon], stripMin: 30, heading: 0 });
-  else job.mode = ps.length === 2 ? "pair" : "flow";
-  try {
-    say("Working...");
-    const res = await runInWorker(job, ({ phase, done, total }) => {
-      say(phase.startsWith("tiles") ? `Fetching map tiles ${done} of ${total}` : phase.startsWith("draw") ? `Drawing ${Math.round(100 * done / total)}%` : "Working...");
-    });
-    const im = res.images[0], c = document.createElement("canvas");
-    c.width = im.W; c.height = im.H;
-    c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(im.data.buffer || im.data), im.W, im.H), 0, 0);
-    shown = { canvas: c, kind: ps.length === 1 ? "single" : res.kind, rot: res.rot || 0, n: ps.length };
-    say("");
-    $("dl").disabled = $("share").disabled = false;
-    draw();
-  } catch (e) {
-    if (e.message !== "superseded") say(e.message);
+  const route = val("route"), job = jobFor(ps, route);
+  const hit = cache.get(keyOf(job));
+  if (hit) { show(hit, ps.length); }
+  else {
+    try {
+      say("Working...");
+      const res = await runInWorker(job, ({ phase, done, total }) => {
+        if (my !== token) return;
+        say(phase.startsWith("tiles") ? `Fetching map tiles ${done} of ${total}` : phase.startsWith("draw") ? `Drawing ${Math.round(100 * done / total)}%` : "Working...");
+      });
+      remember(job, res);
+      if (my !== token) return;
+      show(res, ps.length);
+    } catch (e) {
+      if (my === token) say(e.message);
+      return;
+    }
+  }
+  // two places: quietly draw the other route too, so the toggle is instant
+  if (ps.length === 2) {
+    const other = jobFor(ps, route === "long" ? "short" : "long");
+    if (!cache.has(keyOf(other))) runInWorker(other).then(r => remember(other, r)).catch(() => {});
   }
 }
 
@@ -184,7 +210,6 @@ function draw() {
   const src = shown.canvas, W = src.width, H = src.height;
   let dx = 0, dy = 0;
   if (shown.kind === "single") dx = Math.round(((heading / 360) % 1 + 1) % 1 * W);
-  if (shown.kind === "pair" && val("route") === "long") dy = Math.round(H / 2);
   const rot = shown.rot, side = rot === 90 || rot === 270;
   const ow = side ? H : W, oh = side ? W : H;
   if (out.width !== ow || out.height !== oh) { out.width = ow; out.height = oh; fit(); }

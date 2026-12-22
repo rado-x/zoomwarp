@@ -277,42 +277,102 @@ class Flow {
         dest[row] = best;
       }
     }
-    // Open each seam into a transparent wedge past the junction, so the arms read as arms.
-    // (The exact map glues the arms along an infinitely thin slit; the wedge only hides
-    // pixels, it does not move any.) Junction = where the rows either side of the seam
-    // stop showing neighbouring ground.
-    const gap = (this.gapFrac == null ? 0.22 : this.gapFrac) / (N - 1); // of the full height, at the arm ends
-    if (gap > 0 && N > 2) {
-      const ang = (i, j) => { // angular distance between two samples
-        const c1 = C[i], b1 = B[i], c2 = C[j], b2 = B[j];
-        const x1 = Math.sin(c1) * Math.cos(b1), y1 = Math.sin(c1) * Math.sin(b1), z1 = Math.cos(c1);
-        const x2 = Math.sin(c2) * Math.cos(b2), y2 = Math.sin(c2) * Math.sin(b2), z2 = Math.cos(c2);
-        return Math.hypot(x1 - x2, y1 - y2, z1 - z2);
-      };
-      for (let r = 0; r < Hs; r++) {
-        const r0 = (r - 1 + Hs) % Hs;
-        if (dest[r] === dest[r0]) continue;
-        let xj = -1;
-        for (let col = Ws - 1; col >= 0; col--) {
-          const i = r * Ws + col, j = r0 * Ws + col;
-          if (!V[i] || !V[j]) { xj = col; break; }
-          const step = 2 * Math.max(R[i], R[j]) / RE / ss; // ~2 px of ground
-          if (ang(i, j) > 40 * step) { xj = col; break; }
-        }
-        if (xj < 0) continue;
-        for (let col = 0; col <= xj; col++) {
-          const half = Math.round(gap * Hs * (xj - col) / Math.max(1, xj));
-          for (let d = -half; d < half; d++) V[((r + d + Hs) % Hs) * Ws + col] = 0;
-        }
+    // Seams: where neighbouring rows flow into different places. Junction = the column
+    // where the rows either side of a seam stop showing neighbouring ground (the arms split).
+    const ang = (i, j) => {
+      const c1 = C[i], b1 = B[i], c2 = C[j], b2 = B[j];
+      const x1 = Math.sin(c1) * Math.cos(b1), y1 = Math.sin(c1) * Math.sin(b1), z1 = Math.cos(c1);
+      const x2 = Math.sin(c2) * Math.cos(b2), y2 = Math.sin(c2) * Math.sin(b2), z2 = Math.cos(c2);
+      return Math.hypot(x1 - x2, y1 - y2, z1 - z2);
+    };
+    const seams = [];
+    for (let r = 0; r < Hs; r++) {
+      const r0 = (r - 1 + Hs) % Hs;
+      if (dest[r] === dest[r0]) continue;
+      let xj = Ws - 1;
+      for (let col = Ws - 1; col >= 0; col--) {
+        const i = r * Ws + col, j = r0 * Ws + col;
+        if (!V[i] || !V[j]) { xj = col; break; }
+        const step = 2 * Math.max(R[i], R[j]) / RE / ss;
+        if (ang(i, j) > 40 * step) { xj = col; break; }
       }
+      seams.push({ row: r, xj: (xj + 0.5) / ss, above: dest[r0], below: dest[r] });
     }
     this.Ca = C; this.Ba = B; this.Ra = R; this.Va = V; this.dest = dest; this.Ws = Ws; this.Hs = Hs;
+    this.seams = seams; this.Wn = this.W; this.Hn = this.H;
+    return this;
+  }
+  /* Lay the arms out: roll the rows so one seam sits on the top/bottom edge, then bend
+   * the arms apart past each junction (gap grows as t^2, so every edge is a smooth curve
+   * that leaves its junction tangentially), and squeeze the middle if the picture would
+   * be wider than MAX_ASPECT. Bending moves whole rows up/down, never drops pixels. */
+  finalize(houses, rot, bendFrac) {
+    const Hn = this.Hn, ss = this.ss, seams = this.seams;
+    let wrap = seams[0], bestLat = -Infinity;
+    for (const sm of seams) {
+      const top = rot === 0 ? sm.below : sm.above;
+      if (houses[top].lat > bestLat) { bestLat = houses[top].lat; wrap = sm; }
+    }
+    this.shift = wrap ? wrap.row / ss : 0;
+    const roll = (r) => (((r / ss - this.shift) % Hn) + Hn) % Hn;
+    this.inner = seams.filter(sm => sm !== wrap).map(sm => ({ y: roll(sm.row), xj: Math.max(1, sm.xj) })).sort((p, q) => p.y - q.y);
+    this.gmax = (bendFrac == null ? 0.35 : bendFrac) * Hn / (this.N - 1);
+    this.E = this.gmax * this.inner.length;
+    this.H = Math.round(Hn + this.E);
+    this.xmap = makeXMap(this.Wn, MAX_ASPECT * this.H, this.H);
+    this.W = this.xmap ? this.xmap.W : this.Wn;
     return this;
   }
   map(X, Y, o) {
-    const ix = Math.min(this.Ws - 1, Math.floor(X * this.ss)), iy = Math.min(this.Hs - 1, Math.floor(Y * this.ss));
+    let nX = X, g = 1;
+    if (this.xmap) { nX = this.xmap.n(X); g = this.xmap.g(X); }
+    let nY = Y;
+    if (this.inner) {
+      const bends = this.inner.map(sm => { const t = Math.min(1, Math.max(0, (sm.xj - nX) / sm.xj)); return this.gmax * t * t; });
+      let off = this.E / 2 - bends.reduce((a, b) => a + b, 0) / 2, lo = 0, found = false;
+      for (let b = 0; b <= this.inner.length; b++) {
+        const hi = b < this.inner.length ? this.inner[b].y : this.Hn;
+        if (Y >= lo + off && Y < hi + off) { nY = ((Y - off + this.shift) % this.Hn + this.Hn) % this.Hn; found = true; break; }
+        if (b < this.inner.length) { off += bends[b]; lo = hi; }
+      }
+      if (!found) { o[3] = false; return; }
+    }
+    const ix = Math.min(this.Ws - 1, Math.max(0, Math.floor(nX * this.ss))), iy = Math.min(this.Hs - 1, Math.floor(nY * this.ss));
     const i = iy * this.Ws + ix;
-    o[0] = this.Ca[i]; o[1] = this.Ba[i]; o[2] = this.Ra[i]; o[3] = this.Va[i] === 1;
+    o[0] = this.Ca[i]; o[1] = this.Ba[i]; o[2] = this.Ra[i] * Math.sqrt(g); o[3] = this.Va[i] === 1;
+  }
+}
+
+/* Horizontal squeeze for pictures that would be wider than MAX_ASPECT: output column x
+ * reads native column n(x), n' = g(x) = 1 in the end zones (house scale stays exactly
+ * conformal) rising smoothly to G mid-picture (continental scale, where a squeeze is
+ * least noticeable). */
+function makeXMap(Wn, Wmax, H) {
+  if (Wn <= Wmax) return null;
+  const W = Math.round(Wmax), e = Math.min(0.2, 0.5 * H / W);
+  const b = (u) => { const d = Math.min(u, 1 - u), t = Math.min(1, Math.max(0, (d - e) / (0.5 - e))); return t * t * (3 - 2 * t); };
+  const M = W * 8;
+  let I = 0; for (let i = 0; i < M; i++) I += b((i + 0.5) / M) / M;
+  const G = 1 + (Wn / W - 1) / I;
+  const tab = new Float64Array(M + 1), gt = new Float64Array(M + 1);
+  for (let i = 0; i <= M; i++) gt[i] = 1 + (G - 1) * b(i / M);
+  for (let i = 1; i <= M; i++) tab[i] = tab[i - 1] + (gt[i - 1] + gt[i]) / 2 * (W / M);
+  const sc = Wn / tab[M]; for (let i = 0; i <= M; i++) tab[i] *= sc;
+  const at = (arr, X) => { const f = Math.min(M, Math.max(0, X / W * M)), i = Math.min(M - 1, Math.floor(f)); return arr[i] + (arr[i + 1] - arr[i]) * (f - i); };
+  return { W, G, n: (X) => at(tab, X), g: (X) => at(gt, X) * sc };
+}
+
+class Warped {
+  // a closed-form layout (the bridge) squeezed to MAX_ASPECT and/or rolled half a turn
+  constructor(base, yshift) {
+    this.base = base; this.H = base.H; this.yshift = yshift || 0;
+    this.xmap = makeXMap(base.W, MAX_ASPECT * base.H, base.H);
+    this.W = this.xmap ? this.xmap.W : base.W;
+  }
+  map(X, Y, o) {
+    const nX = this.xmap ? this.xmap.n(X) : X, g = this.xmap ? this.xmap.g(X) : 1;
+    this.base.map(nX, (Y + this.yshift) % this.H, o);
+    o[2] *= Math.sqrt(g);
   }
 }
 
@@ -327,24 +387,55 @@ class TileStore {
     this.mem = new Map();
     this.blank = new Uint8Array(TILE_BYTES).fill(200);
   }
+  // fetch one tile; null = the server has no imagery there (404 or its grey placeholder)
+  async _get(style, k) {
+    const y = k % 1048576, x = Math.floor(k / 1048576) % 1048576, z = Math.floor(k / 1099511627776);
+    const url = STYLES[style].replace("{z}", z).replace("{x}", x).replace("{y}", y);
+    for (let tries = 0; tries < 3; tries++) {
+      try { return await this.fetcher(url); } catch (e) { /* network hiccup: retry */ }
+    }
+    return null;
+  }
+  // a missing tile is rebuilt from the nearest ancestor that has imagery, upsampled
+  async _fallback(style, k) {
+    const y = k % 1048576, x = Math.floor(k / 1048576) % 1048576, z = Math.floor(k / 1099511627776);
+    for (let d = 1; d <= Math.min(z, 10); d++) {
+      const ak = key3(z - d, x >> d, y >> d);
+      let a = this.anc.get(style + ak);
+      if (a === undefined) { a = await this._get(style, ak); this.anc.set(style + ak, a); }
+      if (!a) continue;
+      const span = 256 / (1 << d), ox = (x & ((1 << d) - 1)) * span, oy = (y & ((1 << d) - 1)) * span;
+      const out = new Uint8Array(TILE_BYTES);
+      for (let py = 0; py < 256; py++) {
+        const fy = Math.min(255, Math.max(0, oy + (py + 0.5) * span / 256 - 0.5)), y0 = Math.floor(fy), y1 = Math.min(255, y0 + 1), ty = fy - y0;
+        for (let px = 0; px < 256; px++) {
+          const fx = Math.min(255, Math.max(0, ox + (px + 0.5) * span / 256 - 0.5)), x0 = Math.floor(fx), x1 = Math.min(255, x0 + 1), tx = fx - x0;
+          for (let c = 0; c < 3; c++) {
+            const v = (a[(y0 * 256 + x0) * 3 + c] * (1 - tx) + a[(y0 * 256 + x1) * 3 + c] * tx) * (1 - ty)
+              + (a[(y1 * 256 + x0) * 3 + c] * (1 - tx) + a[(y1 * 256 + x1) * 3 + c] * tx) * ty;
+            out[(py * 256 + px) * 3 + c] = v;
+          }
+        }
+      }
+      return out;
+    }
+    return this.blank;
+  }
   async ensure(style, keys, onProgress) {
     const todo = keys.filter(k => !this.mem.has(style + k));
     let done = 0, i = 0;
-    const tpl = STYLES[style];
+    this.anc = this.anc || new Map();
     const worker = async () => {
       while (i < todo.length) {
         const k = todo[i++];
-        const y = k % 1048576, x = Math.floor(k / 1048576) % 1048576, z = Math.floor(k / 1099511627776);
-        let a = null;
-        for (let tries = 0; tries < 3 && !a; tries++) {
-          try { a = await this.fetcher(tpl.replace("{z}", z).replace("{x}", x).replace("{y}", y)); } catch (e) { a = null; }
-        }
-        this.mem.set(style + k, a || this.blank);
+        const a = (await this._get(style, k)) || (await this._fallback(style, k));
+        this.mem.set(style + k, a);
         done++;
         if (onProgress && (done % 8 === 0 || done === todo.length)) onProgress(done, todo.length);
       }
     };
     await Promise.all(Array.from({ length: 12 }, worker));
+    if (this.anc.size > 400) this.anc.clear();
     return todo.length;
   }
   trim(keep) {
@@ -465,42 +556,43 @@ async function render(layout, lat0, lon0, opts, store, onProgress) {
 
 // ------------------------------------------------------------------ N places
 const MAX_ASPECT = 3;
-// bisection on a log-scale cut multiplier so the picture is no longer than MAX_ASPECT:1
-function fitCuts(make) {
-  let lay = make(1);
-  if (lay.W <= MAX_ASPECT * lay.H) return lay;
-  let lo = 0, hi = Math.log(1e5);
-  for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (make(Math.exp(mid)).W > MAX_ASPECT * lay.H) lo = mid; else hi = mid; }
-  return make(Math.exp(hi));
+const HOUSE_CUT = 9, HOUSE_STANDOFF = 46; // m: cut circle around each pole, house this far in from it
+function tooClose(pl) {
+  for (let i = 0; i < pl.length; i++) for (let j = i + 1; j < pl.length; j++)
+    if (inverse(pl[i].lat, pl[i].lon, pl[j].lat, pl[j].lon)[0] * RE < 300) throw new Error(`${pl[i].label || "Two places"} and ${pl[j].label || "another"} are too close together (under 300 m)`);
 }
-const cutFor = (m) => ({ dMin: 9 * m, standoff: Math.max(46, 4 * 9 * m) });
 
 async function runPair(job, opts, store, onProgress) {
   let [P, Q] = job.places;
+  tooClose(job.places);
   // flat strip, horizontal when the pair is more west-east, vertical when more north-south
-  const th = inverse(P.lat, P.lon, Q.lat, Q.lon)[1];
-  const vertical = Math.abs(Math.cos(th)) > Math.abs(Math.sin(th));
+  // (compare the north-south and east-west separations, east-west measured at the mean latitude)
+  const dLon = ((Q.lon - P.lon + 540) % 360) - 180, dLat = Q.lat - P.lat;
+  const vertical = Math.abs(dLat) > Math.abs(dLon * Math.cos((P.lat + Q.lat) / 2 * D2R));
   // left end = west place (horizontal) / north place (vertical, then rotated 90 deg clockwise)
-  if (vertical ? Q.lat > P.lat : Math.sin(th) < 0) [P, Q] = [Q, P];
+  if (vertical ? Q.lat > P.lat : dLon < 0) [P, Q] = [Q, P];
   const A = [P.lat, P.lon], B = [Q.lat, Q.lon];
   const thab = inverse(A[0], A[1], B[0], B[1])[1] * R2D, thba = inverse(B[0], B[1], A[0], A[1])[1] * R2D;
-  let pA, lay;
-  lay = fitCuts((m) => {
-    const { dMin, standoff } = cutFor(m);
-    pA = offset(A[0], A[1], thab + 180, standoff);
-    const pB = offset(B[0], B[1], thba + 180, standoff);
-    return new Bipolar(pA, pB, job.size, dMin, dMin);
-  });
+  // Each pole sits a standoff from its house so the house shows up whole, on the middle
+  // row, a little in from the end. Short way: poles on the far side of each house (house
+  // lies on the short great circle). Long way: poles on the near side, so each house lies
+  // on the long great circle, which is the row half a turn away; roll it to the middle.
+  const long = job.route === "long", turn = long ? 0 : 180;
+  const pA = offset(A[0], A[1], thab + turn, HOUSE_STANDOFF);
+  const pB = offset(B[0], B[1], thba + turn, HOUSE_STANDOFF);
+  const base = new Bipolar(pA, pB, job.size, HOUSE_CUT, HOUSE_CUT);
+  const lay = new Warped(base, long ? base.H / 2 : 0);
   const img = await render(lay, pA[0], pA[1], opts, store, onProgress);
-  return { images: [img], rot: vertical ? 90 : 0, kind: "pair" };
+  return { images: [img], rot: vertical ? 90 : 0, kind: "pair", squeeze: lay.xmap ? lay.xmap.G : 1 };
 }
 
 async function runFlow(job, opts, store, onProgress) {
   const pl = job.places, N = pl.length;
+  tooClose(pl);
   // hub = the outlier (largest total distance to the rest); it owns the full-height end
   const dist = (a, b) => inverse(a.lat, a.lon, b.lat, b.lon)[0];
-  let hub = 0, best = -1;
-  pl.forEach((p, i) => { const t = pl.reduce((acc, r, j) => acc + (i === j ? 0 : Math.log(dist(p, r) + 1e-9)), 0); if (t > best) { best = t; hub = i; } });
+  let hub = 0, best = -Infinity;
+  pl.forEach((p, i) => { const t = pl.reduce((acc, r, j) => acc + (i === j ? 0 : Math.log(dist(p, r))), 0); if (t > best) { best = t; hub = i; } });
   const order = [hub, ...pl.map((_, i) => i).filter(i => i !== hub)];
   const houses = order.map(i => pl[i]);
   // each pole sits a standoff behind its house, away from its nearest neighbour
@@ -510,33 +602,33 @@ async function runFlow(job, opts, store, onProgress) {
     return inverse(h.lat, h.lon, houses[nb].lat, houses[nb].lon)[1] * R2D + 180;
   });
   onProgress && onProgress("plan", 0, 1);
-  const lay = fitCuts((m) => {
-    const { dMin, standoff } = cutFor(m);
-    const poles = houses.map((h, i) => { const o = offset(h.lat, h.lon, away[i], standoff); return { lat: o[0], lon: o[1] }; });
-    return new Flow(poles, job.size, opts.ss || 1, poles.map(() => dMin));
-  }).build();
-  const img = await render(lay, lay.center[0], lay.center[1], opts, store, onProgress);
+  // Cuts scale with each pole's charge (an arm of charge q is 1/q coarser at the same
+  // distance), so every house shows at the same pixel scale. Then flush the arm ends: an arm
+  // that would stop short gets a tighter cut (up to 6x), and if that is not enough the
+  // longest arms give a little back. The house stays the same number of pixels in from its end.
+  const q = houses.map((_, i) => i === 0 ? 1 : 1 / (N - 1));
+  const base = q.map(qi => HOUSE_CUT * qi);
+  let cut = base.slice(), lay = null;
+  const make = () => {
+    const poles = houses.map((h, i) => { const o = offset(h.lat, h.lon, away[i], cut[i] * HOUSE_STANDOFF / HOUSE_CUT); return { lat: o[0], lon: o[1] }; });
+    return new Flow(poles, job.size, opts.ss || 1, cut);
+  };
+  for (let it = 0; it < 3; it++) {
+    lay = make();
+    // sEnd at the base cut, then pick the common end
+    const sb = lay.sEnd.map((se, i) => i === 0 ? se : se + q[i] * Math.log(base[i] / cut[i]));
+    let target = Math.min(...sb.slice(1));
+    for (let i = 1; i < N; i++) target = Math.max(target, sb[i] + q[i] * Math.log(1 / 6));
+    for (let i = 1; i < N; i++) cut[i] = base[i] * Math.exp((target - sb[i]) / q[i]);
+  }
+  lay = make().build();
   // hub natively on the right; turn the picture over if the others lie east of it
   let sx = 0;
   for (let i = 1; i < N; i++) sx += Math.sin(inverse(houses[0].lat, houses[0].lon, houses[i].lat, houses[i].lon)[1]);
   const rot = sx > 0 ? 180 : 0;
-  // roll rows so a seam between two arms sits on the top/bottom edge; pick the seam that
-  // puts the northernmost arm on top of the final picture
-  const ss = opts.ss || 1, dest = lay.dest, Hs = dest.length;
-  let bestRow = 0, bestLat = -Infinity;
-  for (let r = 0; r < Hs; r++) {
-    const prev = dest[(r - 1 + Hs) % Hs];
-    if (dest[r] === prev) continue;
-    const topArm = rot === 0 ? dest[r] : prev;
-    if (houses[topArm].lat > bestLat) { bestLat = houses[topArm].lat; bestRow = r; }
-  }
-  const shift = Math.round(bestRow / ss) % img.H;
-  if (shift) {
-    const rowB = img.W * 4, d = img.data, rolled = new Uint8ClampedArray(d.length);
-    rolled.set(d.subarray(shift * rowB)); rolled.set(d.subarray(0, shift * rowB), d.length - shift * rowB);
-    img.data = rolled;
-  }
-  return { images: [img], rot, kind: "flow" };
+  lay.finalize(houses, rot, job.bend);
+  const img = await render(lay, lay.center[0], lay.center[1], opts, store, onProgress);
+  return { images: [img], rot, kind: "flow", squeeze: lay.xmap ? lay.xmap.G : 1 };
 }
 
 // ------------------------------------------------------------------ jobs
@@ -597,7 +689,13 @@ if (typeof self !== "undefined" && typeof self.postMessage === "function" && typ
     ctx.drawImage(bmp, 0, 0, 256, 256);
     bmp.close && bmp.close();
     const d = ctx.getImageData(0, 0, 256, 256).data, a = new Uint8Array(TILE_BYTES);
-    for (let i = 0, j = 0; i < d.length; i += 4, j += 3) { a[j] = d[i]; a[j + 1] = d[i + 1]; a[j + 2] = d[i + 2]; }
+    let grey = 0;
+    for (let i = 0, j = 0; i < d.length; i += 4, j += 3) {
+      a[j] = d[i]; a[j + 1] = d[i + 1]; a[j + 2] = d[i + 2];
+      if (Math.abs(d[i] - 204) + Math.abs(d[i + 1] - 204) + Math.abs(d[i + 2] - 204) < 12) grey++;
+    }
+    // Esri answers "no imagery here" with a flat grey (204) tile + a line of text
+    if (grey > 0.9 * 65536) return null;
     return a;
   };
   const store = new TileStore(fetcher, 900);
@@ -613,5 +711,5 @@ if (typeof self !== "undefined" && typeof self.postMessage === "function" && typ
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { RE, STYLES, inverse, destination, offset, LogRadial, Strip, Bipolar, Flat, Flow, fitCuts, TileStore, neededTiles, render, runJob, prep, zoomAt };
+  module.exports = { RE, STYLES, inverse, destination, offset, LogRadial, Strip, Bipolar, Flat, Flow, makeXMap, Warped, TileStore, neededTiles, render, runJob, prep, zoomAt };
 }
