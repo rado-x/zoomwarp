@@ -1,25 +1,18 @@
-body { margin: 0; font: 12px Verdana, sans-serif; color: #000; background: #fff; display: flex; height: 100vh; overflow: hidden; }
-#sidebar { width: 200px; padding: 8px; border-right: 1px solid #ccc; overflow-y: auto; flex-shrink: 0; }
-#main { flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative; cursor: pointer; }
-.place { position: relative; margin: 2px 0; display: flex; align-items: center; gap: 2px; }
-.addr { font: 12px Verdana, sans-serif; border: 1px solid #999; padding: 2px; width: 140px; }
-.loc { font-size: 10px; padding: 1px 4px; white-space: nowrap; }
-.del { font-size: 10px; padding: 1px 4px; color: #c00; cursor: pointer; border: none; background: none; }
-.sugg { position: absolute; z-index: 5; list-style: none; margin: 0; padding: 0; background: #fff; border: 1px solid #999; max-height: 160px; overflow: auto; width: 148px; left: 0; top: 100%; }
-.sugg li { padding: 2px 4px; cursor: pointer; font-size: 11px; }
-.sugg li:hover { background: #eee; }
-#addplace { font-size: 11px; margin: 2px 0; }
-#compasswrap { position: absolute; left: 4px; bottom: 4px; z-index: 2; }
-#compass { cursor: grab; }
-#compass:active { cursor: grabbing; }
-#headinglabel { font-size: 11px; background: #fff; padding: 1px 3px; }
-select { font: 11px Verdana, sans-serif; }
-#msg { color: #888; font-size: 11px; }
-#out { display: block; }
-.tiny { font-size: 9px; color: #999; }
+body { margin: 0; font: 13px Verdana, Arial, sans-serif; background: #fff; color: #000; }
+h1 { font: bold 22px Georgia, serif; margin: 0 0 4px; }
+#side { float: left; width: 270px; padding: 10px; }
+#main { margin-left: 290px; position: relative; text-align: center; }
+body.top #side { float: none; width: auto; }
+body.top #main { margin-left: 0; }
+#out { cursor: pointer; vertical-align: top; }
+#compass { position: fixed; left: 300px; bottom: 10px; cursor: grab; }
+body.top #compass { left: 10px; }
+.place { margin: 3px 0; position: relative; }
+.place input { width: 220px; }
+.sugg { position: absolute; left: 0; top: 22px; z-index: 9; background: #fff; border: 1px solid #888; margin: 0; padding: 0; list-style: none; width: 260px; }
+.sugg li { padding: 3px; cursor: pointer; }
+.sugg li:hover { background: #ddf; }
+label { white-space: nowrap; }
+#msg { color: #666; }
+.small { font-size: 10px; color: #888; }
 a { color: #00c; }
-@media (max-width: 600px) {
-  body { flex-direction: column; }
-  #sidebar { width: 100%; height: auto; max-height: 35vh; border-right: none; border-bottom: 1px solid #ccc; }
-  #main { flex: 1; min-height: 0; }
-}

@@ -4,29 +4,48 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>zoomwarp</title>
+<meta property="og:title" content="zoomwarp">
+<meta property="og:description" content="Your front door to the whole Earth, in one picture.">
+<meta property="og:image" content="https://zoomwarp.zfargo.com/og.jpg">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='46' fill='%23163a5c'/><circle cx='50' cy='50' r='30' fill='%232f6b4f'/><circle cx='50' cy='50' r='12' fill='%23d9c9a3'/></svg>">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
-<div id="sidebar">
-<b>zoomwarp</b>
-<div id="inputs"></div>
-<button type="button" id="addplace">+ place</button>
-<select id="style"><option value="imagery">Satellite</option><option value="street">Street</option><option value="topo">Topo</option></select>
-<select id="size"><option value="s">S</option><option value="m" selected>M</option><option value="l">L</option></select>
-<label><input type="checkbox" id="sharp"> sharp</label>
-<span id="msg"></span>
-<button id="dl" hidden>Download</button>
-<button id="share" hidden>Link</button>
-<br><span class="tiny">Tiles &copy; Esri et al. Search &copy; <a href="https://www.openstreetmap.org/copyright">OSM</a></span>
+<div id="side">
+<h1>zoomwarp</h1>
+<p>Your street to the whole Earth in one picture.</p>
+
+<b>Places</b>
+<div id="places"></div>
+<div id="try"></div>
+<p><button id="add">Add a place</button> <button id="here">Use my location</button></p>
+
+<div id="routebox" hidden>
+<b>Route</b><br>
+<label><input type="radio" name="route" value="short" checked> Short way</label>
+<label><input type="radio" name="route" value="long"> Long way</label>
+</div>
+
+<b>Map</b><br>
+<label><input type="radio" name="style" value="imagery" checked> Satellite</label>
+<label><input type="radio" name="style" value="street"> Street</label>
+<label><input type="radio" name="style" value="topo"> Topographic</label>
+<br><br>
+<b>Size</b><br>
+<label><input type="radio" name="size" value="s"> Small</label>
+<label><input type="radio" name="size" value="m" checked> Medium</label>
+<label><input type="radio" name="size" value="l"> Large</label>
+<br>
+<label><input type="checkbox" id="sharp"> Extra sharp (slower)</label>
+
+<p><button id="dl" disabled>Download</button> <button id="share" disabled>Copy link</button></p>
+<p id="msg"></p>
+<p class="small">Imagery &copy; Esri, Maxar, Earthstar Geographics. Search &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> via Photon. Drawn in your browser; nothing is stored.</p>
 </div>
 <div id="main">
-<canvas id="out"></canvas>
-<div id="compasswrap" hidden>
-<canvas id="compass" width="60" height="60"></canvas>
-<span id="headinglabel"></span>
+<canvas id="out" title="Open full size in a new tab"></canvas>
+<canvas id="compass" width="96" height="96" hidden title="Drag to turn"></canvas>
 </div>
-</div>
-<script src="app.js"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

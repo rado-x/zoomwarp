@@ -151,6 +151,171 @@ class Flat {
   }
 }
 
+class Flow {
+  /* N places, one conformal picture. Stereographic plane centered on the "hub"
+   * pole S, then the multi-pole potential
+   *        w(z) = -log(z - z_S) + sum_i q_i log(z - z_i),   q_i = 1/(N-1)
+   * (N = 2 is exactly the bridge, log(z/(b-z)) up to sign). Re w runs from the hub
+   * (+inf, right edge) to every other place (-inf, left); Im w is the angle around
+   * the hub, so the full height is 2*pi*k there and each other place gets an arm of
+   * height 2*pi*k*q_i. The arms split at the potential's critical points, i.e.
+   * exactly where the distances say they should — no hand-placed junctions.
+   *
+   * Each row is one flow line of grad Re w (constant Im w): start it next to the hub
+   * at the row's angle and integrate dz/ds = 1/w'(z) leftward, one column per
+   * pixel. The flow crosses the hub's antipode (z = inf) freely by switching to the
+   * chart zeta = 1/z. A row stops (transparent beyond) when it reaches the
+   * standoff circle of the place it flows into. */
+  constructor(poles, height, ss, eps) {
+    // poles: [{lat, lon}] with poles[0] = hub; eps[i] = cut radius (m) around pole i
+    this.H = height; this.k = height / (2 * Math.PI); this.ss = ss;
+    const N = poles.length, c0 = poles[0];
+    this.center = [c0.lat, c0.lon];
+    const zr = [0], zi = [0], q = [-1];
+    for (let i = 1; i < N; i++) {
+      const [c, th] = inverse(c0.lat, c0.lon, poles[i].lat, poles[i].lon);
+      const t = Math.tan(c / 2); zr.push(t * Math.cos(th)); zi.push(t * Math.sin(th)); q.push(1 / (N - 1));
+    }
+    this.zr = zr; this.zi = zi; this.q = q; this.N = N;
+    // cut radii in plane units: |dz| = (1+|z|^2)/2 * dsigma
+    this.ez = eps.map((e, i) => (e / RE) * (1 + zr[i] * zr[i] + zi[i] * zi[i]) / 2);
+    // Re w at each cut circle
+    const rew = (i) => {
+      let v = q[i] * Math.log(this.ez[i]);
+      for (let j = 0; j < N; j++) if (j !== i) v += q[j] * Math.log(Math.hypot(zr[i] - zr[j], zi[i] - zi[j]));
+      return v;
+    };
+    this.sR = rew(0);
+    this.sEnd = [Infinity]; for (let i = 1; i < N; i++) this.sEnd.push(rew(i));
+    this.sL = Math.min(...this.sEnd.slice(1));
+    this.W = Math.round(this.k * (this.sR - this.sL));
+  }
+  // w'(z) in the z chart (ch=0) or zeta chart (ch=1); returns dz/ds = 1/w' (or dzeta/ds)
+  _vel(ch, xr, xi, o) {
+    let ar = 0, ai = 0;
+    const { zr, zi, q, N } = this;
+    if (ch === 0) {
+      for (let j = 0; j < N; j++) {
+        const dr = xr - zr[j], di = xi - zi[j], d = dr * dr + di * di;
+        ar += q[j] * dr / d; ai -= q[j] * di / d;          // q / (z - zj)
+      }
+      const d = ar * ar + ai * ai; o[0] = ar / d; o[1] = -ai / d; // 1 / w'
+    } else {
+      // dzeta/ds = -zeta / sum q_j/(1 - z_j zeta)
+      for (let j = 0; j < N; j++) {
+        const dr = 1 - (zr[j] * xr - zi[j] * xi), di = -(zr[j] * xi + zi[j] * xr), d = dr * dr + di * di;
+        ar += q[j] * dr / d; ai -= q[j] * di / d;
+      }
+      const d = ar * ar + ai * ai, ir = ar / d, ii = -ai / d;
+      o[0] = -(xr * ir - xi * ii); o[1] = -(xr * ii + xi * ir);
+    }
+  }
+  build() {
+    const ss = this.ss, Ws = this.W * ss, Hs = this.H * ss, ks = this.k * ss;
+    const C = new Float64Array(Ws * Hs), B = new Float64Array(Ws * Hs), R = new Float32Array(Ws * Hs);
+    const V = new Uint8Array(Ws * Hs), dest = new Int8Array(Hs);
+    const { zr, zi, N, ez } = this;
+    // pole positions in the zeta chart
+    const pr = [], pi_ = [];
+    for (let j = 0; j < N; j++) { const d = zr[j] * zr[j] + zi[j] * zi[j]; pr.push(d ? zr[j] / d : Infinity); pi_.push(d ? -zi[j] / d : 0); }
+    // W0 = sum_{j>0} q_j log(-z_j): z ~ exp(W0 - w) next to the hub
+    let w0r = 0, w0i = 0;
+    for (let j = 1; j < N; j++) { w0r += this.q[j] * Math.log(Math.hypot(zr[j], zi[j])); w0i += this.q[j] * Math.atan2(-zi[j], -zr[j]); }
+    const v1 = [0, 0], v2 = [0, 0], v3 = [0, 0], v4 = [0, 0];
+    const ds = -1 / ks;
+    for (let row = 0; row < Hs; row++) {
+      const th = (row + 0.5) / ks - Math.PI;
+      // start a hair right of the right edge so the first sample center is half a column in
+      const s0 = this.sR, mag = Math.exp(w0r - s0), ang = w0i - th;
+      let ch = 0, xr = mag * Math.cos(ang), xi = mag * Math.sin(ang);
+      let s = s0, ended = false;
+      for (let col = Ws - 1; col >= 0; col--) {
+        const target = this.sL + (col + 0.5) / ks;
+        const idx = row * Ws + col;
+        if (ended) continue;
+        // integrate from s to target in RK4 substeps sized to the nearest pole
+        let rem = target - s;
+        while (rem < -1e-12) {
+          this._vel(ch, xr, xi, v1);
+          let rho = Infinity;
+          for (let j = 0; j < N; j++) {
+            const px = ch === 0 ? zr[j] : pr[j], py = ch === 0 ? zi[j] : pi_[j];
+            if (px !== Infinity) rho = Math.min(rho, Math.hypot(xr - px, xi - py));
+          }
+          const sp = Math.hypot(v1[0], v1[1]);
+          let h = Math.max(rem, -0.15 * rho / Math.max(sp, 1e-30), ds);
+          h = Math.max(h, rem);
+          if (Math.abs(h) < 1e-6 * Math.abs(ds)) h = Math.max(rem, ds * 1e-3);
+          this._vel(ch, xr + 0.5 * h * v1[0], xi + 0.5 * h * v1[1], v2);
+          this._vel(ch, xr + 0.5 * h * v2[0], xi + 0.5 * h * v2[1], v3);
+          this._vel(ch, xr + h * v3[0], xi + h * v3[1], v4);
+          xr += h / 6 * (v1[0] + 2 * v2[0] + 2 * v3[0] + v4[0]);
+          xi += h / 6 * (v1[1] + 2 * v2[1] + 2 * v3[1] + v4[1]);
+          rem -= h; s += h;
+          // chart switch across the hub's antipode
+          const m2 = xr * xr + xi * xi;
+          if (m2 > 4) { xr = xr / m2; xi = -xi / m2; ch ^= 1; }
+        }
+        // which pole are we nearest, in true plane units?
+        let zx = xr, zy = xi;
+        if (ch === 1) { const m2 = xr * xr + xi * xi; zx = xr / m2; zy = -xi / m2; }
+        for (let j = 1; j < N; j++) {
+          if (Math.hypot(zx - zr[j], zy - zi[j]) < ez[j]) { ended = true; dest[row] = j; break; }
+        }
+        if (ended) continue;
+        this._vel(ch, xr, xi, v1);
+        const sp = Math.hypot(v1[0], v1[1]), m2 = xr * xr + xi * xi;
+        if (ch === 0) { C[idx] = 2 * Math.atan(Math.sqrt(m2)); B[idx] = Math.atan2(xi, xr); }
+        else { C[idx] = Math.PI - 2 * Math.atan(Math.sqrt(m2)); B[idx] = Math.atan2(-xi, xr); }
+        R[idx] = 2 * RE * sp / (1 + m2) / ks * ss; V[idx] = 1;
+      }
+      if (!ended) {
+        // never reached a cut (hub-adjacent rows that end off-image): nearest pole at the left edge
+        let best = 1, bd = Infinity;
+        let zx = xr, zy = xi; if (ch === 1) { const m2 = xr * xr + xi * xi; zx = xr / m2; zy = -xi / m2; }
+        for (let j = 1; j < N; j++) { const d = Math.hypot(zx - zr[j], zy - zi[j]) / ez[j]; if (d < bd) { bd = d; best = j; } }
+        dest[row] = best;
+      }
+    }
+    // Open each seam into a transparent wedge past the junction, so the arms read as arms.
+    // (The exact map glues the arms along an infinitely thin slit; the wedge only hides
+    // pixels, it does not move any.) Junction = where the rows either side of the seam
+    // stop showing neighbouring ground.
+    const gap = (this.gapFrac == null ? 0.22 : this.gapFrac) / (N - 1); // of the full height, at the arm ends
+    if (gap > 0 && N > 2) {
+      const ang = (i, j) => { // angular distance between two samples
+        const c1 = C[i], b1 = B[i], c2 = C[j], b2 = B[j];
+        const x1 = Math.sin(c1) * Math.cos(b1), y1 = Math.sin(c1) * Math.sin(b1), z1 = Math.cos(c1);
+        const x2 = Math.sin(c2) * Math.cos(b2), y2 = Math.sin(c2) * Math.sin(b2), z2 = Math.cos(c2);
+        return Math.hypot(x1 - x2, y1 - y2, z1 - z2);
+      };
+      for (let r = 0; r < Hs; r++) {
+        const r0 = (r - 1 + Hs) % Hs;
+        if (dest[r] === dest[r0]) continue;
+        let xj = -1;
+        for (let col = Ws - 1; col >= 0; col--) {
+          const i = r * Ws + col, j = r0 * Ws + col;
+          if (!V[i] || !V[j]) { xj = col; break; }
+          const step = 2 * Math.max(R[i], R[j]) / RE / ss; // ~2 px of ground
+          if (ang(i, j) > 40 * step) { xj = col; break; }
+        }
+        if (xj < 0) continue;
+        for (let col = 0; col <= xj; col++) {
+          const half = Math.round(gap * Hs * (xj - col) / Math.max(1, xj));
+          for (let d = -half; d < half; d++) V[((r + d + Hs) % Hs) * Ws + col] = 0;
+        }
+      }
+    }
+    this.Ca = C; this.Ba = B; this.Ra = R; this.Va = V; this.dest = dest; this.Ws = Ws; this.Hs = Hs;
+    return this;
+  }
+  map(X, Y, o) {
+    const ix = Math.min(this.Ws - 1, Math.floor(X * this.ss)), iy = Math.min(this.Hs - 1, Math.floor(Y * this.ss));
+    const i = iy * this.Ws + ix;
+    o[0] = this.Ca[i]; o[1] = this.Ba[i]; o[2] = this.Ra[i]; o[3] = this.Va[i] === 1;
+  }
+}
+
 // ------------------------------------------------------------------ tiles
 const TILE_BYTES = 256 * 256 * 3;
 const key3 = (z, x, y) => (z * 1048576 + x) * 1048576 + y;
@@ -265,14 +430,16 @@ async function render(layout, lat0, lon0, opts, store, onProgress) {
   const flush = () => {
     if (prevRow < 0) return;
     const i = (prevRow * W + prevCol) * 4;
-    out[i] = cr * inv; out[i + 1] = cg * inv; out[i + 2] = cb * inv; out[i + 3] = 255;
+    if (cnt === 0) { out[i] = out[i + 1] = out[i + 2] = 255; out[i + 3] = 0; }
+    else { const q = 1 / cnt; out[i] = cr * q; out[i + 1] = cg * q; out[i + 2] = cb * q; out[i + 3] = 255 * cnt * inv; }
     cr = cg = cb = 0; cnt = 0;
   };
   const CH = 32;
   for (let r0 = 0; r0 < H; r0 += CH) {
     forEachSample(layout, lat0, lon0, ss, r0, Math.min(H, r0 + CH), (row, col, lat, lon, zf) => {
       if (row !== prevRow || col !== prevCol) { flush(); prevRow = row; prevCol = col; }
-      if (lat === null) { cr += 255; cg += 255; cb += 255; return; }
+      if (lat === null) return;
+      cnt++;
       prep(lat, lon, zf, s);
       acc[0] = acc[1] = acc[2] = 0;
       for (let off = 0; off < 2; off++) {
@@ -295,6 +462,83 @@ async function render(layout, lat0, lon0, opts, store, onProgress) {
   return { W, H, data: out, tiles: keys.length };
 }
 
+
+// ------------------------------------------------------------------ N places
+const MAX_ASPECT = 3;
+// bisection on a log-scale cut multiplier so the picture is no longer than MAX_ASPECT:1
+function fitCuts(make) {
+  let lay = make(1);
+  if (lay.W <= MAX_ASPECT * lay.H) return lay;
+  let lo = 0, hi = Math.log(1e5);
+  for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (make(Math.exp(mid)).W > MAX_ASPECT * lay.H) lo = mid; else hi = mid; }
+  return make(Math.exp(hi));
+}
+const cutFor = (m) => ({ dMin: 9 * m, standoff: Math.max(46, 4 * 9 * m) });
+
+async function runPair(job, opts, store, onProgress) {
+  let [P, Q] = job.places;
+  // flat strip, horizontal when the pair is more west-east, vertical when more north-south
+  const th = inverse(P.lat, P.lon, Q.lat, Q.lon)[1];
+  const vertical = Math.abs(Math.cos(th)) > Math.abs(Math.sin(th));
+  // left end = west place (horizontal) / north place (vertical, then rotated 90 deg clockwise)
+  if (vertical ? Q.lat > P.lat : Math.sin(th) < 0) [P, Q] = [Q, P];
+  const A = [P.lat, P.lon], B = [Q.lat, Q.lon];
+  const thab = inverse(A[0], A[1], B[0], B[1])[1] * R2D, thba = inverse(B[0], B[1], A[0], A[1])[1] * R2D;
+  let pA, lay;
+  lay = fitCuts((m) => {
+    const { dMin, standoff } = cutFor(m);
+    pA = offset(A[0], A[1], thab + 180, standoff);
+    const pB = offset(B[0], B[1], thba + 180, standoff);
+    return new Bipolar(pA, pB, job.size, dMin, dMin);
+  });
+  const img = await render(lay, pA[0], pA[1], opts, store, onProgress);
+  return { images: [img], rot: vertical ? 90 : 0, kind: "pair" };
+}
+
+async function runFlow(job, opts, store, onProgress) {
+  const pl = job.places, N = pl.length;
+  // hub = the outlier (largest total distance to the rest); it owns the full-height end
+  const dist = (a, b) => inverse(a.lat, a.lon, b.lat, b.lon)[0];
+  let hub = 0, best = -1;
+  pl.forEach((p, i) => { const t = pl.reduce((acc, r, j) => acc + (i === j ? 0 : Math.log(dist(p, r) + 1e-9)), 0); if (t > best) { best = t; hub = i; } });
+  const order = [hub, ...pl.map((_, i) => i).filter(i => i !== hub)];
+  const houses = order.map(i => pl[i]);
+  // each pole sits a standoff behind its house, away from its nearest neighbour
+  const away = houses.map((h, i) => {
+    let nb = -1, nd = Infinity;
+    houses.forEach((r, j) => { if (j !== i) { const d = dist(h, r); if (d < nd) { nd = d; nb = j; } } });
+    return inverse(h.lat, h.lon, houses[nb].lat, houses[nb].lon)[1] * R2D + 180;
+  });
+  onProgress && onProgress("plan", 0, 1);
+  const lay = fitCuts((m) => {
+    const { dMin, standoff } = cutFor(m);
+    const poles = houses.map((h, i) => { const o = offset(h.lat, h.lon, away[i], standoff); return { lat: o[0], lon: o[1] }; });
+    return new Flow(poles, job.size, opts.ss || 1, poles.map(() => dMin));
+  }).build();
+  const img = await render(lay, lay.center[0], lay.center[1], opts, store, onProgress);
+  // hub natively on the right; turn the picture over if the others lie east of it
+  let sx = 0;
+  for (let i = 1; i < N; i++) sx += Math.sin(inverse(houses[0].lat, houses[0].lon, houses[i].lat, houses[i].lon)[1]);
+  const rot = sx > 0 ? 180 : 0;
+  // roll rows so a seam between two arms sits on the top/bottom edge; pick the seam that
+  // puts the northernmost arm on top of the final picture
+  const ss = opts.ss || 1, dest = lay.dest, Hs = dest.length;
+  let bestRow = 0, bestLat = -Infinity;
+  for (let r = 0; r < Hs; r++) {
+    const prev = dest[(r - 1 + Hs) % Hs];
+    if (dest[r] === prev) continue;
+    const topArm = rot === 0 ? dest[r] : prev;
+    if (houses[topArm].lat > bestLat) { bestLat = houses[topArm].lat; bestRow = r; }
+  }
+  const shift = Math.round(bestRow / ss) % img.H;
+  if (shift) {
+    const rowB = img.W * 4, d = img.data, rolled = new Uint8ClampedArray(d.length);
+    rolled.set(d.subarray(shift * rowB)); rolled.set(d.subarray(0, shift * rowB), d.length - shift * rowB);
+    img.data = rolled;
+  }
+  return { images: [img], rot, kind: "flow" };
+}
+
 // ------------------------------------------------------------------ jobs
 // job = {mode, a:[lat,lon], b?:[lat,lon], style, size, ss, ...}
 async function runJob(job, store, onProgress) {
@@ -308,17 +552,8 @@ async function runJob(job, store, onProgress) {
     const lay = new Strip(job.size, job.stripMin || 120, 19.5e6, job.heading || 0, job.wedgeAngle);
     return { images: [await render(lay, A[0], A[1], opts, store, onProgress)], overlay: lay.overlay() };
   }
-  if (job.mode === "multi") {
-    const images = [];
-    for (let i = 0; i < job.places.length; i++) {
-      const p = job.places[i];
-      const wa = p.wedgeAngle || (2 * Math.PI);
-      const lay = new Strip(p.width || 800, p.stripMin || 120, 19.5e6, p.heading || 0, wa);
-      images.push(await render(lay, p.lat, p.lon, opts, store,
-        (ph, d, t) => onProgress && onProgress(ph + ` (${i+1}/${job.places.length})`, d, t)));
-    }
-    return { images, overlay: { kind: "multi" } };
-  }
+  if (job.mode === "pair") return runPair(job, opts, store, onProgress);
+  if (job.mode === "flow") return runFlow(job, opts, store, onProgress);
   const B = job.b;
   const standoff = job.standoff || 46, dMin = job.dMin || 9;
   const thab = inverse(A[0], A[1], B[0], B[1])[1] * R2D;
@@ -378,5 +613,5 @@ if (typeof self !== "undefined" && typeof self.postMessage === "function" && typ
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { RE, STYLES, inverse, destination, offset, LogRadial, Strip, Bipolar, Flat, TileStore, neededTiles, render, runJob, prep, zoomAt };
+  module.exports = { RE, STYLES, inverse, destination, offset, LogRadial, Strip, Bipolar, Flat, Flow, fitCuts, TileStore, neededTiles, render, runJob, prep, zoomAt };
 }
