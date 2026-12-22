@@ -2,7 +2,7 @@
 // zoomwarp page: places -> worker render (once per place set) -> instant wrap/rotate display.
 
 const $ = (id) => document.getElementById(id);
-const worker = new Worker("warp.js?v=17");
+const worker = new Worker("warp.js?v=18");
 let jobId = 0;
 const jobs = new Map(); // id -> {resolve, reject, onProgress}
 worker.onmessage = (ev) => {
@@ -113,7 +113,6 @@ function wireSearch(row) {
 function refreshSide() {
   const n = chosen().length;
   $("add").hidden = rows.length >= MAX;
-  $("routebox").hidden = n !== 2;
   const empty = rows.length === 1 && !rows[0].place;
   const tr = $("try");
   tr.innerHTML = "";
@@ -143,9 +142,8 @@ $("here").addEventListener("click", () => {
 const val = (name) => document.querySelector(`input[name=${name}]:checked`).value;
 for (const name of ["style", "size"]) document.querySelectorAll(`input[name=${name}]`).forEach(i => i.addEventListener("change", changed));
 $("sharp").addEventListener("change", changed);
-document.querySelectorAll("input[name=route]").forEach(i => i.addEventListener("change", () => { heading = val("route") === "long" ? 180 : 0; drawCompass(); renderNow(); }));
 // keep the Short/Long presets in step with the dial
-function syncRoute() { const t = Math.round(heading) % 360; document.querySelectorAll("input[name=route]").forEach(i => { i.checked = (i.value === "short" && t === 0) || (i.value === "long" && t === 180); }); }
+function syncRoute() {}
 
 const SIZES = { 1: { s: 500, m: 800, l: 1200 }, 2: { s: 500, m: 800, l: 1200 }, n: { s: 500, m: 800, l: 1200 } };
 
@@ -199,11 +197,6 @@ async function renderNow() {
       if (my === token) say(e.message);
       return;
     }
-  }
-  // two places: quietly draw the other route too, so the toggle is instant
-  if (ps.length === 2) {
-    const other = jobFor(ps, heading + 180);
-    if (!cache.has(keyOf(other))) runInWorker(other).then(r => remember(other, r)).catch(() => {});
   }
 }
 
@@ -317,7 +310,6 @@ function shareURL() {
   const pick = (name, v) => { const el = document.querySelector(`input[name=${name}][value="${v}"]`); if (el) el.checked = true; };
   if (u.get("map")) pick("style", u.get("map"));
   if (u.get("size")) pick("size", u.get("size"));
-  if (u.get("route")) pick("route", u.get("route"));
   heading = +u.get("heading") || (u.get("route") === "long" ? 180 : 0);
   lastN = u.getAll("p").length;
   syncRoute();

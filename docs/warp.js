@@ -555,7 +555,9 @@ async function render(layout, lat0, lon0, opts, store, onProgress) {
 
 
 // ------------------------------------------------------------------ N places
-const MAX_ASPECT = 3;
+// No aspect cap (Nathaniel 2026-12-21): squeezing to fit broke conformality. makeXMap stays
+// for reference but never fires; pictures are as long as the geometry says.
+const MAX_ASPECT = Infinity;
 const HOUSE_CUT = 9, HOUSE_STANDOFF = 46; // m: cut circle around each pole, house this far in from it
 function tooClose(pl) {
   for (let i = 0; i < pl.length; i++) for (let j = i + 1; j < pl.length; j++)
